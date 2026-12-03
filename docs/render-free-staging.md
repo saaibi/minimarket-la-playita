@@ -42,3 +42,9 @@ El bootstrap opcional no bloquea el arranque de la API si su configuración fall
 Los logs muestran exclusivamente códigos fijos: `ADMIN_EMAIL_INVALID` (PLAYITA_ADMIN_EMAIL debe ser un correo válido, máximo 254 caracteres), `ADMIN_PASSWORD_TOO_SHORT`/`TOO_LONG` (PLAYITA_ADMIN_PASSWORD requiere 12–128 caracteres), o códigos de conexión/permisos/esquema/conflicto. No se registran inputs, SQL detail, mensajes de excepción ni stack traces. No atribuir la causa sin observar el código del servidor. La API puede estar saludable y el bootstrap pendiente; health no significa que exista un administrador.
 
 No eliminar las variables temporales hasta que el propietario haya podido iniciar sesión. Si un valor necesita corrección, el propietario debe ingresarlo y guardarlo personalmente en el panel seguro. No enviar contraseñas por chat.
+
+## Web y API en el mismo servicio (diciembre de 2026)
+
+Compilar con `npm ci --include=dev && npm run build:render` y conservar `npm run start:render`. La compilación incluye la web React. En producción la API sirve la interfaz en `/`, `/login`, `/app/*` y `/admin/users`, y los recursos en `/assets`. Las rutas existentes de API, autenticación y Socket.IO se conservan para Android y otros clientes. La web usa el mismo origen por defecto; las cookies mantienen Secure, HttpOnly, SameSite y sus rutas originales. No configurar VITE_API_URL para esta web salvo que se publique en otro origen.
+
+Render proporciona `RENDER_EXTERNAL_URL`; su origen se añade a la lista de orígenes permitidos sin sustituir los orígenes móviles existentes. No cambia el plan ni se crea otro servidor o base de datos. El inicio de sesión Google requiere que ese origen esté autorizado también en el cliente OAuth de Google; no se habilita ni se altera automáticamente allí.

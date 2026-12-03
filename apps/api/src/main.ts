@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { firebasePushSender } from "./push.js";
 import { createApp } from "./app.js";
 try {
@@ -26,9 +27,22 @@ const server = await createApp({
   pushSender: firebasePushSender(),
   databaseUrl,
   production: process.env.NODE_ENV === "production",
-  origins: process.env.CORS_ORIGINS?.split(",")
-    .map((s) => s.trim())
-    .filter(Boolean),
+  origins:
+    process.env.CORS_ORIGINS || process.env.RENDER_EXTERNAL_URL
+      ? [
+          ...(process.env.CORS_ORIGINS || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          ...(process.env.RENDER_EXTERNAL_URL
+            ? [new URL(process.env.RENDER_EXTERNAL_URL).origin]
+            : []),
+        ]
+      : undefined,
+  webDirectory:
+    process.env.NODE_ENV === "production"
+      ? fileURLToPath(new URL("../../web/dist/", import.meta.url))
+      : undefined,
   verificationProvider,
 });
 const host =

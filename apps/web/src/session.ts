@@ -8,7 +8,7 @@ export const base = native
   ? nativeApiUrl(configuredApi)
   : import.meta.env?.DEV
     ? "/api"
-    : configuredApi || "/api";
+    : configuredApi || window.location.origin;
 export const backendConfigured = !native || !!base;
 let logoutPending = false;
 export const auth = new SessionClient({

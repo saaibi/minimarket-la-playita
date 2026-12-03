@@ -16,6 +16,7 @@
     "typecheck:tests": "tsc -p tsconfig.json",
     "admin:bootstrap": "npm run build -w @playita/shared && node --import tsx scripts/bootstrap-admin.ts",
     "mobile:check": "node --import tsx scripts/check-mobile-env.ts",
+    "build:render": "npm run build",
     "build:api": "npm run build -w @playita/shared && npm run build -w @playita/api",
     "start:api": "npm run start -w @playita/api",
     "start:render": "npm run db:migrate && node --import tsx scripts/bootstrap-render.ts && npm run start:api"

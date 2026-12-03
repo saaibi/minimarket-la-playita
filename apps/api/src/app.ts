@@ -1,3 +1,4 @@
+import { webFrontend } from "./web-frontend.js";
 import { businessReport, reportRange } from "./analytics.js";
 import { PushService, type PushSender } from "./push.js";
 import "reflect-metadata";
@@ -646,6 +647,7 @@ export async function createApp(config: {
   origins?: string[];
   pushSender?: PushSender;
   autoPush?: boolean;
+  webDirectory?: string;
 }) {
   const pool = new Pool(databaseOptions(config.databaseUrl));
   try {
@@ -693,6 +695,7 @@ export async function createApp(config: {
   )
     throw Error("Production requires explicit HTTPS CORS allowlist");
   app.enableCors({ origin: origins, credentials: true });
+  if (config.webDirectory) app.use(webFrontend(config.webDirectory));
   app.use(json({ limit: "512kb" }));
   const auth = new AuthService(
     pool,

@@ -8,7 +8,7 @@ services:
     plan: CHOOSE_WEB_PLAN
     numInstances: 1
     autoDeployTrigger: off
-    buildCommand: npm ci --include=dev && npm run build:api
+    buildCommand: npm ci --include=dev && npm run build:render
     preDeployCommand: npm run db:migrate
     startCommand: npm run start:api
     healthCheckPath: /health
