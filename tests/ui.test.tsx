@@ -71,6 +71,12 @@ test("React DOM: acceso, invitado/social deshabilitado, rutas protegidas y alta 
     );
     assert.ok(view.getByText("Continuar como invitado"));
     assert.equal(
+      view.queryByRole("heading", { name: "Personal de la tienda" }),
+      null,
+    );
+    assert.equal(view.container.querySelector("input[type=password]"), null);
+    assert.equal(view.queryByRole("button", { name: "Ingresar" }), null);
+    assert.equal(
       (
         view.getByRole("button", {
           name: "Acceder con Google",

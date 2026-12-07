@@ -1,4 +1,4 @@
-import { Button, Input } from "./material.js";
+import { Button } from "./material.js";
 import React from "react";
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
@@ -8,8 +8,6 @@ import { GoogleLogin } from "./google-login.js";
 import { Brand } from "./ui.js";
 export function Login() {
   const session = useSession(),
-    [email, setEmail] = useState(""),
-    [password, setPassword] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   if (session) return <Navigate to="/app" replace />;
@@ -18,7 +16,6 @@ export function Login() {
     setError("");
     try {
       await fn();
-      setPassword("");
     } catch (error) {
       setError(loginErrorMessage(error));
     } finally {
@@ -39,7 +36,7 @@ export function Login() {
         </p>
       </section>
       <section className="panel">
-        <h2>Comprar</h2>
+        <h2>Entrar a la tienda</h2>
         <Button disabled={busy} onClick={() => void act(() => auth.guest())}>
           Continuar como invitado
         </Button>
@@ -52,49 +49,6 @@ export function Login() {
         <small>
           Google solo se usa para identificarte. No solicitamos acceso a Gmail
           ni a tus contactos.
-        </small>
-      </section>
-      <section className="panel">
-        <h2>Personal de la tienda</h2>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void act(() => auth.login(email, password));
-          }}
-        >
-          <label>
-            Correo
-            <Input
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              maxLength={254}
-            />
-          </label>
-          <label>
-            Contraseña
-            <Input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              maxLength={128}
-            />
-          </label>
-          <Button disabled={busy}>{busy ? "Conectando…" : "Ingresar"}</Button>
-          {busy && (
-            <p role="status">
-              La primera conexión puede tardar alrededor de un minuto mientras
-              despierta el servidor.
-            </p>
-          )}
-        </form>
-        <small>
-          Administradores y vendedores creados por un administrador.
-          Recuperación de contraseña pendiente.
         </small>
       </section>
       <p role="alert" className="status">
@@ -131,7 +85,7 @@ export function loginErrorMessage(error: unknown): string {
     if (error.code === "REQUEST_TIMEOUT")
       return "La tienda tardó demasiado en responder. Espera unos segundos y vuelve a intentar; el servidor puede estar despertando.";
     if (error.status === 401)
-      return "El correo o la contraseña no coinciden. Usa los mismos datos de tu cuenta del personal.";
+      return "No fue posible verificar tu sesión. Vuelve a intentar el acceso.";
     if (error.status === 429)
       return "Hay demasiados intentos de acceso. Espera unos minutos antes de reintentar.";
     if (error.status >= 500)
