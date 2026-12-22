@@ -27,7 +27,25 @@ const appleVerifier = process.env.APPLE_IOS_CLIENT_ID
       process.env.APPLE_IOS_CLIENT_ID,
     )
   : undefined;
+let appleWeb;
+if (process.env.APPLE_WEB_CLIENT_ID && process.env.APPLE_WEB_REDIRECT_URI) {
+  const redirect = new URL(process.env.APPLE_WEB_REDIRECT_URI);
+  if (
+    redirect.protocol !== "https:" ||
+    redirect.hash ||
+    redirect.username ||
+    redirect.password
+  )
+    throw Error("Invalid Apple web redirect URI");
+  appleWeb = {
+    verifier: new (await import("./apple.js")).AppleIdVerifier(
+      process.env.APPLE_WEB_CLIENT_ID,
+    ),
+    redirectUri: redirect.href,
+  };
+}
 const server = await createApp({
+  appleWeb,
   appleVerifier,
   googleVerifier,
   pushSender: firebasePushSender(),

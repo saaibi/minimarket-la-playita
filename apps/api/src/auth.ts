@@ -58,6 +58,7 @@ export class AuthService {
     private clock = Date.now,
     private google?: GoogleVerifier,
     private apple?: AppleVerifier,
+    private appleWeb?: { verifier: AppleVerifier; redirectUri: string },
   ) {}
   async init() {
     this.dummy = await hashPassword(random());
@@ -284,9 +285,18 @@ export class AuthService {
           google: this.google
             ? { available: true, clientId: this.google.clientId }
             : { available: false, reason: "GOOGLE_NOT_CONFIGURED" },
-          apple: this.apple
-            ? { available: true, clientId: this.apple.clientId }
-            : { available: false, reason: "APPLE_NOT_CONFIGURED" },
+          apple:
+            this.client(req) === "native"
+              ? this.apple
+                ? { available: true, clientId: this.apple.clientId }
+                : { available: false }
+              : this.appleWeb
+                ? {
+                    available: true,
+                    clientId: this.appleWeb.verifier.clientId,
+                    redirectUri: this.appleWeb.redirectUri,
+                  }
+                : { available: false },
         });
       if (req.method === "POST" && path === "/auth/google/challenge") {
         const mode = this.mode(req);
@@ -424,10 +434,9 @@ export class AuthService {
       }
       if (req.method === "POST" && path === "/auth/apple/challenge") {
         const mode = this.mode(req);
-        if (mode !== "native")
-          throw new AuthError(403, "APPLE_NATIVE_REQUIRED");
+        const apple = mode === "native" ? this.apple : this.appleWeb?.verifier;
         z.object({}).strict().parse(body);
-        if (!this.apple) throw new AuthError(503, "APPLE_NOT_CONFIGURED");
+        if (!apple) throw new AuthError(503, "APPLE_NOT_CONFIGURED");
         await this.rate(
           req,
           req.socket.remoteAddress || "unknown",
@@ -445,28 +454,42 @@ export class AuthService {
           "INSERT INTO apple_challenges(id,client_type,proof_hash,nonce,expires_at) VALUES($1,$2,$3,$4,$5)",
           [id, mode, digest(proof), nonce, new Date(this.clock() + 300000)],
         );
+        if (mode === "web")
+          res.setHeader(
+            "Set-Cookie",
+            serialize("playita_apple", proof, {
+              path: "/",
+              httpOnly: true,
+              secure: this.secure,
+              sameSite: "strict",
+              maxAge: 300,
+            }),
+          );
         return res.json({
           challengeId: id,
           nonce,
-          clientId: this.apple.clientId,
+          clientId: apple.clientId,
+          ...(mode === "web"
+            ? { redirectUri: this.appleWeb!.redirectUri }
+            : {}),
           ...(mode === "native" ? { proof } : {}),
         });
       }
       if (req.method === "POST" && path === "/auth/apple/verify") {
         const mode = this.mode(req);
-        if (mode !== "native")
-          throw new AuthError(403, "APPLE_NATIVE_REQUIRED");
-        if (!this.apple) throw new AuthError(503, "APPLE_NOT_CONFIGURED");
+        const apple = mode === "native" ? this.apple : this.appleWeb?.verifier;
+        if (!apple) throw new AuthError(503, "APPLE_NOT_CONFIGURED");
         const input = z
           .object({
             challengeId: z.uuid(),
             credential: z.string().min(100).max(10000),
-            proof: z.string().min(32).max(100),
+            proof: z.string().min(32).max(100).optional(),
           })
           .strict()
           .parse(body);
         await this.rate(req, input.challengeId, "apple-verify", 5);
-        const proof = input.proof;
+        const proof =
+          mode === "native" ? input.proof : this.cookies(req).playita_apple;
         if (!proof) throw new AuthError(401, "APPLE_SIGNIN_FAILED");
         const c = (
           await this.pool.query(
@@ -477,7 +500,7 @@ export class AuthService {
         if (!c) throw new AuthError(401, "APPLE_SIGNIN_FAILED");
         let identity;
         try {
-          identity = await this.apple.verify(input.credential, c.nonce);
+          identity = await apple.verify(input.credential, c.nonce);
         } catch {
           throw new AuthError(401, "APPLE_SIGNIN_FAILED");
         }

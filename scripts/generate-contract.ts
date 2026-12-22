@@ -304,7 +304,7 @@ doc.paths["/auth/options"] = {
     responses: {
       "200": {
         description:
-          "Guest/staff activos; Google disponible solo con GOOGLE_WEB_CLIENT_ID; Apple iOS disponible con APPLE_IOS_CLIENT_ID",
+          "Guest/staff activos; Google disponible solo con GOOGLE_WEB_CLIENT_ID; Apple iOS con APPLE_IOS_CLIENT_ID; web con APPLE_WEB_CLIENT_ID y APPLE_WEB_REDIRECT_URI",
       },
     },
   },
@@ -313,7 +313,7 @@ doc.paths["/auth/apple/challenge"] = {
   post: {
     security: [],
     description:
-      "Apple iOS nativo: nonce de un uso, challenge/proof de 5 minutos; web rechazado.",
+      "Apple web e iOS: nonce de un uso; cookie HttpOnly web o proof nativo, 5 minutos.",
     requestBody: request({}, []),
     responses: {
       "200": { description: "challengeId, nonce, clientId, proof" },
@@ -327,17 +327,20 @@ doc.paths["/auth/apple/verify"] = {
   post: {
     security: [],
     description:
-      "Verifica ID token Apple con emisor, audiencia iOS, nonce, caducidad y correo verificado. Identidad por sub. No fusiona cuentas sociales por correo.",
+      "Verifica ID token Apple con emisor, audiencia específica web/iOS, nonce, caducidad y correo verificado. Identidad por sub. No fusiona cuentas sociales por correo.",
     requestBody: request(
       {
         challengeId: { type: "string", format: "uuid" },
         credential: { type: "string", minLength: 100, maxLength: 10000 },
         proof: { type: "string", minLength: 32, maxLength: 100 },
       },
-      ["challengeId", "credential", "proof"],
+      ["challengeId", "credential"],
     ),
     responses: {
-      "200": { description: "Sesión opaca nativa; rol del servidor" },
+      "200": {
+        description:
+          "Cookies HttpOnly web o sesión opaca nativa; rol del servidor",
+      },
       "400": error,
       "401": error,
       "403": error,

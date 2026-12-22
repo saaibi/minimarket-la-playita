@@ -25,18 +25,34 @@ test(
           keys: [{ ...(await exportJWK(publicKey)), kid: "test" }],
         }),
       );
+      const webVerifier = new AppleIdVerifier(
+        "co.laplayita.minimarket.web",
+        createLocalJWKSet({
+          keys: [{ ...(await exportJWK(publicKey)), kid: "test" }],
+        }),
+      );
       server = await createApp({
         databaseUrl: url.toString(),
         appleVerifier: verifier,
+        appleWeb: {
+          verifier: webVerifier,
+          redirectUri: "https://playita-api.onrender.com/login",
+        },
       });
       await server.app.listen(0, "127.0.0.1");
       const base =
         "http://127.0.0.1:" + server.app.getHttpServer().address().port;
-      async function req(path: string, body?: unknown, client = "native") {
+      async function req(
+        path: string,
+        body?: unknown,
+        client = "native",
+        cookie = "",
+      ) {
         const r = await fetch(base + path, {
           method: body === undefined ? "GET" : "POST",
           headers: {
             "Content-Type": "application/json",
+            Cookie: cookie,
             "X-Playita-Client": client,
             Origin:
               client === "web"
@@ -45,7 +61,11 @@ test(
           },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });
-        return { status: r.status, data: await r.json() };
+        return {
+          status: r.status,
+          data: await r.json(),
+          cookies: r.headers.getSetCookie(),
+        };
       }
       async function payload(
         subject = "apple-a",
@@ -67,7 +87,53 @@ test(
         return { challengeId: c.challengeId, proof: c.proof, credential };
       }
       assert.equal((await req("/auth/options")).data.apple.available, true);
-      assert.equal((await req("/auth/apple/challenge", {}, "web")).status, 403);
+      const webChallenge = await req("/auth/apple/challenge", {}, "web");
+      assert.equal(webChallenge.status, 200);
+      assert.equal(webChallenge.data.proof, undefined);
+      assert.equal(webChallenge.data.clientId, webVerifier.clientId);
+      const cookie = webChallenge.cookies[0]!.split(";")[0]!;
+      assert.match(webChallenge.cookies[0]!, /HttpOnly/);
+      assert.match(webChallenge.cookies[0]!, /SameSite=Strict/);
+      const webToken = await new SignJWT({
+        sub: "apple-web",
+        email: "web@example.invalid",
+        email_verified: true,
+        nonce: webChallenge.data.nonce,
+      })
+        .setProtectedHeader({ alg: "RS256", kid: "test" })
+        .setIssuer("https://appleid.apple.com")
+        .setAudience(webVerifier.clientId)
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey);
+      const webInput = {
+        challengeId: webChallenge.data.challengeId,
+        credential: webToken,
+      };
+      assert.equal(
+        (await req("/auth/apple/verify", webInput, "web")).status,
+        401,
+      );
+      assert.equal(
+        (
+          await req("/auth/apple/verify", {
+            ...webInput,
+            proof: cookie.split("=")[1],
+          })
+        ).status,
+        401,
+      );
+      const webLogin = await req("/auth/apple/verify", webInput, "web", cookie);
+      assert.equal(webLogin.status, 200);
+      assert.equal(webLogin.data.actor.role, "buyer");
+      assert.equal(webLogin.data.accessToken, undefined);
+      assert.ok(
+        webLogin.cookies.some((value) => value.startsWith("playita_access=")),
+      );
+      assert.equal(
+        (await req("/auth/apple/verify", webInput, "web", cookie)).status,
+        401,
+      );
       const p = await payload();
       assert.equal(
         (await req("/auth/apple/verify", { ...p, proof: "x".repeat(32) }))

@@ -2,9 +2,9 @@
 
 ## Contrato
 
-`GET /auth/options` añade `apple: {available, clientId?}`. Solo disponible con `APPLE_IOS_CLIENT_ID` configurado. Apple nativo usa el bundle ID `co.laplayita.minimarket`; no se habilita un flujo web incompleto.
+`GET /auth/options` añade `apple: {available, clientId?}`. iOS disponible con `APPLE_IOS_CLIENT_ID`; web con `APPLE_WEB_CLIENT_ID` y `APPLE_WEB_REDIRECT_URI`. Apple nativo usa el bundle ID `co.laplayita.minimarket`; web usa el Services ID asociado al mismo App ID.
 
-`POST /auth/apple/challenge` con body `{}` y cabecera `X-Playita-Client: native`: devuelve `challengeId`, `nonce`, `clientId`, `proof`. Vence a los cinco minutos, máximo cinco intentos, prueba ligada al dispositivo. Web recibe 403.
+`POST /auth/apple/challenge` con body `{}` y cabecera `X-Playita-Client: native`: devuelve `challengeId`, `nonce`, `clientId`, `proof`. Vence a los cinco minutos, máximo cinco intentos, prueba ligada al dispositivo. Web devuelve redirectUri y guarda proof solo en cookie HttpOnly SameSite=Strict; requiere origen autorizado y cabecera web.
 
 `POST /auth/apple/verify` acepta `{challengeId, proof, credential}`. Verifica el ID token con las claves públicas oficiales de Apple y JOSE: algoritmo RS256, emisor https://appleid.apple.com, audiencia iOS configurada, expiración, antigüedad de 10 minutos, sub, nonce y correo verificado. Rechaza tokens inválidos, caducados o reutilizados. No recibe correo, rol ni identidad declarados por el cliente.
 
@@ -23,3 +23,11 @@ Postman CLI no está instalado en este equipo: no se consultó Context Graph ni 
 50 pruebas locales aprobadas; CI 51159278462 aprobó también 6 pruebas de integración con PostgreSQL, incluido Apple. CI 51159895899 aprobó la corrección de presentación nativa. Render desplegó el commit 16f8dd6 y aplicó la migración 015; GET /auth/options confirma Apple y Google disponibles, y POST /auth/apple/challenge nativo devuelve 200. No se inició una sesión Apple real en un iPhone.
 
 Xcode archivó 0.10.0 (2), firmado por el equipo FJD6DR78JV, con entitlement com.apple.developer.applesignin=[Default]. Build 2 cargado y visible en App Store Connect como Processing. Xcode mostró Uploaded with warnings: falló un archivo auxiliar DTAppAnalyzerExtractorOutput.zip y omitió una validación de red. La recepción del binario está confirmada por el registro de cargas de App Store Connect; procesamiento y prueba real siguen pendientes. Grupo interno «Pruebas La Playita» creado con distribución manual y el Apple ID del propietario agregado con autorización explícita. La incorporación al grupo no confirma que la invitación esté utilizable hasta asignar una compilación disponible.
+
+## Acceso web
+
+Services ID: co.laplayita.minimarket.web. Dominio de producción playita-api.onrender.com; retorno HTTPS /login. Se usa Apple JS oficial con popup, scope email, state y nonce por challenge. El SDK se carga antes del clic y la ventana se abre directamente desde el botón; no se interceptan contraseñas. El servidor verifica la audiencia Services ID separada de iOS y liga el challenge a la cookie HttpOnly de ese navegador. El token se valida con las claves públicas oficiales; no se necesita guardar una clave privada para este flujo de identidad. El código de autorización no se canjea ni se conserva un refresh token Apple. Revocación y eliminación de cuenta siguen como pendientes de publicación pública.
+
+Migración 016 permite challenges web y nativos separados. No cambia ventas, créditos ni asignaciones de rol. El flujo conserva la identidad por sub y la regla de no fusionar cuentas sociales por correo.
+
+Referencia: https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple

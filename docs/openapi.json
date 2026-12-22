@@ -826,7 +826,7 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "Guest/staff activos; Google disponible solo con GOOGLE_WEB_CLIENT_ID; Apple iOS disponible con APPLE_IOS_CLIENT_ID"
+            "description": "Guest/staff activos; Google disponible solo con GOOGLE_WEB_CLIENT_ID; Apple iOS con APPLE_IOS_CLIENT_ID; web con APPLE_WEB_CLIENT_ID y APPLE_WEB_REDIRECT_URI"
           }
         }
       }
@@ -2670,7 +2670,7 @@
     "/auth/apple/challenge": {
       "post": {
         "security": [],
-        "description": "Apple iOS nativo: nonce de un uso, challenge/proof de 5 minutos; web rechazado.",
+        "description": "Apple web e iOS: nonce de un uso; cookie HttpOnly web o proof nativo, 5 minutos.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2724,7 +2724,7 @@
     "/auth/apple/verify": {
       "post": {
         "security": [],
-        "description": "Verifica ID token Apple con emisor, audiencia iOS, nonce, caducidad y correo verificado. Identidad por sub. No fusiona cuentas sociales por correo.",
+        "description": "Verifica ID token Apple con emisor, audiencia específica web/iOS, nonce, caducidad y correo verificado. Identidad por sub. No fusiona cuentas sociales por correo.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2750,8 +2750,7 @@
                 },
                 "required": [
                   "challengeId",
-                  "credential",
-                  "proof"
+                  "credential"
                 ]
               }
             }
@@ -2759,7 +2758,7 @@
         },
         "responses": {
           "200": {
-            "description": "Sesión opaca nativa; rol del servidor"
+            "description": "Cookies HttpOnly web o sesión opaca nativa; rol del servidor"
           },
           "400": {
             "description": "Error explícito; conflicto no confirma ni reserva un pedido.",

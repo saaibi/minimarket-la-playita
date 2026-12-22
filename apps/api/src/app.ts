@@ -646,6 +646,7 @@ export async function createApp(config: {
   verificationProvider?: VerificationProvider;
   googleVerifier?: GoogleVerifier;
   appleVerifier?: AppleVerifier;
+  appleWeb?: { verifier: AppleVerifier; redirectUri: string };
   origins?: string[];
   pushSender?: PushSender;
   autoPush?: boolean;
@@ -708,6 +709,7 @@ export async function createApp(config: {
     Date.now,
     config.googleVerifier,
     config.appleVerifier,
+    config.appleWeb,
   );
   await auth.init();
   app.use(async (req: any, res: any, next: () => void) => {
