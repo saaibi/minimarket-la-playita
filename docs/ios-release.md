@@ -55,3 +55,11 @@ El propietario cambió el alcance: todos los territorios salvo Francia. Se guard
 Para build 1 se completó la declaración de cifrado estándar, con disponibilidad en Francia en No. Apple lo habilitó y se asignó al grupo interno Pruebas La Playita: estado Testing, 1 tester y 1 build. La primera lectura del tester aún mostraba No Builds Available, por lo que no se confirma recepción de la invitación. Build 1 no incluye inicio con Apple; build 2 sí, y su último estado confirmado continúa siendo Processing. No se modificó el cifrado ni Info.plist para omitir requisitos.
 
 Comprobación posterior en App Store Connect: build 2 terminó el procesamiento y figura en el mismo grupo con estado Testing (2 builds, 1 tester). El tester autorizado figura Invited con fecha 22 de diciembre de 2026. Puede probarse 0.10.0 (2), que incluye inicio Apple; la prueba real en iPhone sigue pendiente. Esto sustituye el estado Processing y No Builds Available anotado arriba.
+
+## Compilación 0.10.0 (3) — botones de acceso
+
+Preparada con API de producción y cliente Google iOS existente. Xcode generó el archivo firmado el 22 de diciembre de 2026 a las 16:30 (Bogotá), bundle co.laplayita.minimarket, Team Saaibi Florez. Copia conservada en outputs/ios/Minimarket-La-Playita-0.10.0-3.xcarchive. Se verificaron los recursos del archivo: botones Google y Apple en fila, Apple circular y API de producción.
+
+Se cargó mediante TestFlight Internal Only. App Store Connect muestra build 3 Internal, ID 92ec4716-d4c3-422d-b7f6-2c8454c0e248, estado Testing, grupo Pruebas La Playita y una invitación. Xcode todavía esperaba la respuesta del análisis auxiliar en la última lectura; la disponibilidad de la compilación se confirmó directamente en App Store Connect. La prueba real en iPhone sigue pendiente. Francia continúa excluida de la disponibilidad pública configurada.
+
+La compilación por terminal volvió a detenerse por sandbox_apply al resolver SwiftPM; se completó usando Xcode. No se deshabilitó la validación ni se cambiaron protecciones para compilar.

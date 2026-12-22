@@ -36,7 +36,7 @@ p.write_bytes(plistlib.dumps(info, sort_keys=False))
 project = ios / 'App.xcodeproj/project.pbxproj'
 s = project.read_text()
 version = os.environ.get('PLAYITA_IOS_VERSION', '0.10.0')
-build = os.environ.get('PLAYITA_IOS_BUILD', '2')
+build = os.environ.get('PLAYITA_IOS_BUILD', '3')
 if not re.fullmatch(r'\d+\.\d+\.\d+', version) or not re.fullmatch(r'[1-9]\d*', build):
     raise SystemExit('Invalid iOS version/build')
 s = re.sub(r'MARKETING_VERSION = [^;]+;', f'MARKETING_VERSION = {version};', s)
