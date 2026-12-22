@@ -4,6 +4,7 @@ import { registerPlugin, Capacitor } from "@capacitor/core";
 import { auth } from "./session.js";
 import { SessionError } from "@playita/mobile";
 const GoogleNative = registerPlugin<{
+  options(): Promise<{ available: boolean }>;
   signIn(options: {
     clientId: string;
     nonce: string;
@@ -78,12 +79,16 @@ export function GoogleLogin({
     let active = true;
     void auth
       .googleOptions()
-      .then((options) => {
+      .then(async (options) => {
+        const nativeAvailable =
+          !native ||
+          Capacitor.getPlatform() === "android" ||
+          (Capacitor.getPlatform() === "ios" &&
+            Capacitor.isPluginAvailable("PlayitaGoogle") &&
+            (await GoogleNative.options()).available);
         if (active)
           setAvailable(
-            options.available &&
-              !!options.clientId &&
-              (!native || Capacitor.getPlatform() === "android"),
+            options.available && !!options.clientId && nativeAvailable,
           );
       })
       .catch(() => {});

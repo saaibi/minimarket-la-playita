@@ -304,8 +304,46 @@ doc.paths["/auth/options"] = {
     responses: {
       "200": {
         description:
-          "Guest/staff activos; Google disponible solo con GOOGLE_WEB_CLIENT_ID; Apple omitido de la interfaz",
+          "Guest/staff activos; Google disponible solo con GOOGLE_WEB_CLIENT_ID; Apple iOS disponible con APPLE_IOS_CLIENT_ID",
       },
+    },
+  },
+};
+doc.paths["/auth/apple/challenge"] = {
+  post: {
+    security: [],
+    description:
+      "Apple iOS nativo: nonce de un uso, challenge/proof de 5 minutos; web rechazado.",
+    requestBody: request({}, []),
+    responses: {
+      "200": { description: "challengeId, nonce, clientId, proof" },
+      "403": error,
+      "429": error,
+      "503": error,
+    },
+  },
+};
+doc.paths["/auth/apple/verify"] = {
+  post: {
+    security: [],
+    description:
+      "Verifica ID token Apple con emisor, audiencia iOS, nonce, caducidad y correo verificado. Identidad por sub. No fusiona cuentas sociales por correo.",
+    requestBody: request(
+      {
+        challengeId: { type: "string", format: "uuid" },
+        credential: { type: "string", minLength: 100, maxLength: 10000 },
+        proof: { type: "string", minLength: 32, maxLength: 100 },
+      },
+      ["challengeId", "credential", "proof"],
+    ),
+    responses: {
+      "200": { description: "Sesión opaca nativa; rol del servidor" },
+      "400": error,
+      "401": error,
+      "403": error,
+      "409": error,
+      "429": error,
+      "503": error,
     },
   },
 };

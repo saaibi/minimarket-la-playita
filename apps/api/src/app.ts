@@ -33,6 +33,7 @@ import {
 import { Store } from "./store.js";
 import { AuthService, AuthError } from "./auth.js";
 import { type VerificationProvider } from "./verification.js";
+import type { AppleVerifier } from "./apple.js";
 import type { GoogleVerifier } from "./google.js";
 import { json } from "express";
 const STORE = "STORE";
@@ -644,6 +645,7 @@ export async function createApp(config: {
   production?: boolean;
   verificationProvider?: VerificationProvider;
   googleVerifier?: GoogleVerifier;
+  appleVerifier?: AppleVerifier;
   origins?: string[];
   pushSender?: PushSender;
   autoPush?: boolean;
@@ -705,6 +707,7 @@ export async function createApp(config: {
     (family) => io?.in("session:" + family).disconnectSockets(true),
     Date.now,
     config.googleVerifier,
+    config.appleVerifier,
   );
   await auth.init();
   app.use(async (req: any, res: any, next: () => void) => {

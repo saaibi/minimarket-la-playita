@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import { auth, useSession } from "./session.js";
 import { SessionError } from "@playita/mobile";
+import { AppleLogin } from "./apple-login.js";
 import { GoogleLogin } from "./google-login.js";
 import { Brand } from "./ui.js";
 export function Login() {
@@ -46,6 +47,7 @@ export function Login() {
           dispositivo.
         </small>
         <GoogleLogin disabled={busy} onBusy={setBusy} />
+        <AppleLogin disabled={busy} onBusy={setBusy} />
         <small>
           Google solo se usa para identificarte. No solicitamos acceso a Gmail
           ni a tus contactos.

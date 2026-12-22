@@ -76,6 +76,7 @@ export class SessionClient {
       "/auth/login",
       "/auth/guest",
       "/auth/google/challenge",
+      "/auth/apple/challenge",
       "/auth/options",
     ].includes(path);
     const response = await this.fetchTimed(
@@ -155,6 +156,9 @@ export class SessionClient {
     const data = await this.raw("/auth/login", { email, password });
     return this.accept(data, generation);
   }
+  async appleOptions(): Promise<{ available: boolean }> {
+    return (await this.raw("/auth/options")).apple ?? { available: false };
+  }
   async googleOptions(): Promise<{ available: boolean; clientId?: string }> {
     return (await this.raw("/auth/options")).google ?? { available: false };
   }
@@ -205,6 +209,29 @@ export class SessionClient {
     if (generation !== this.generation)
       throw new SessionError(401, "SESSION_CHANGED");
     const data = await this.raw("/auth/google/verify", {
+      challengeId: challenge.challengeId,
+      credential,
+      ...(challenge.proof ? { proof: challenge.proof } : {}),
+    });
+    return this.accept(data, generation);
+  }
+  async apple(
+    getCredential: (challenge: {
+      challengeId: string;
+      nonce: string;
+      clientId: string;
+      proof?: string;
+    }) => Promise<string>,
+  ) {
+    await this.flushLogout();
+    if (this.config.mode === "web" && this.config.intent?.get())
+      throw new SessionError(503, "LOGOUT_PENDING");
+    const generation = ++this.generation;
+    const challenge = await this.raw("/auth/apple/challenge", {});
+    const credential = await getCredential(challenge);
+    if (generation !== this.generation)
+      throw new SessionError(401, "SESSION_CHANGED");
+    const data = await this.raw("/auth/apple/verify", {
       challengeId: challenge.challengeId,
       credential,
       ...(challenge.proof ? { proof: challenge.proof } : {}),

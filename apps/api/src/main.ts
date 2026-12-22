@@ -22,7 +22,13 @@ const googleVerifier = process.env.GOOGLE_WEB_CLIENT_ID
       process.env.GOOGLE_WEB_CLIENT_ID,
     )
   : undefined;
+const appleVerifier = process.env.APPLE_IOS_CLIENT_ID
+  ? new (await import("./apple.js")).AppleIdVerifier(
+      process.env.APPLE_IOS_CLIENT_ID,
+    )
+  : undefined;
 const server = await createApp({
+  appleVerifier,
   googleVerifier,
   pushSender: firebasePushSender(),
   databaseUrl,
