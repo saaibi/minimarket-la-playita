@@ -31,3 +31,7 @@ Services ID: co.laplayita.minimarket.web. Dominio de producción playita-api.onr
 Migración 016 permite challenges web y nativos separados. No cambia ventas, créditos ni asignaciones de rol. El flujo conserva la identidad por sub y la regla de no fusionar cuentas sociales por correo.
 
 Referencia: https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple
+
+## Verificación web del 22 de diciembre de 2026
+
+Services ID y dominio guardados en Apple con autorización del propietario. CI 51171446371 aprobó 51 pruebas unitarias/UI y 6 pruebas de integración con PostgreSQL. Deploy dep-dcleh08m7kps73brkph0 del commit 03db129 quedó live, con migración 016 aplicada al arranque y /health correcto. /auth/options web devuelve Apple disponible con Services ID y retorno /login. La comprobación real en navegador mostró el icono y abrió appleid.apple.com con el título «Use your Apple Account to sign in to La Playita Web». Cerrar la ventana vuelve a habilitar los botones. No se introdujeron credenciales ni se creó una cuenta real durante la comprobación; el acceso completo del propietario sigue pendiente de prueba.
