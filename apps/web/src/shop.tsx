@@ -1,3 +1,4 @@
+import { PublicLinks } from "./public-links.js";
 import { SalesHistory } from "./sales-history.js";
 import {
   useNativePush,
@@ -1111,6 +1112,7 @@ export function Shop() {
               {noticesBody()}
             </>
           )}
+          {view === "settings" && <PublicLinks />}
           {view === "settings" && <NativePushControl push={nativePush} />}
           {view === "settings" && !admin && (
             <>

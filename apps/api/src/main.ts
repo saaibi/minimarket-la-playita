@@ -44,7 +44,15 @@ if (process.env.APPLE_WEB_CLIENT_ID && process.env.APPLE_WEB_REDIRECT_URI) {
     redirectUri: redirect.href,
   };
 }
+const publicContact =
+  process.env.PUBLIC_SUPPORT_EMAIL && process.env.PUBLIC_PRIVACY_OWNER
+    ? {
+        email: process.env.PUBLIC_SUPPORT_EMAIL,
+        owner: process.env.PUBLIC_PRIVACY_OWNER,
+      }
+    : undefined;
 const server = await createApp({
+  publicContact,
   appleWeb,
   appleVerifier,
   googleVerifier,

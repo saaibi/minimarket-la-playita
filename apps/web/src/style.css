@@ -2215,3 +2215,6 @@ label .MuiInputBase-root {
 .apple-login { display: contents; }
 .apple-button.MuiButton-root { background: #000; color: #fff; border: 1px solid #000; width: 40px; min-width: 40px; height: 40px; min-height: 40px; border-radius: 50%; padding: 0; text-transform: none; }
 .apple-button.MuiButton-root:hover, .apple-button.MuiButton-root:focus-visible { background: #262626; color: #fff; }
+
+.public-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 20px; margin: 16px 0; font-size: .9rem; }
+.public-links a { color: #005092; text-decoration: underline; }

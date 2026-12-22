@@ -6,6 +6,7 @@ import { auth, useSession } from "./session.js";
 import { SessionError } from "@playita/mobile";
 import { AppleLogin } from "./apple-login.js";
 import { GoogleLogin } from "./google-login.js";
+import { PublicLinks } from "./public-links.js";
 import { Brand } from "./ui.js";
 export function Login() {
   const session = useSession(),
@@ -55,6 +56,7 @@ export function Login() {
           ni a tus contactos.
         </small>
       </section>
+      <PublicLinks />
       <p role="alert" className="status">
         {error}
       </p>
