@@ -63,3 +63,13 @@ Preparada con API de producción y cliente Google iOS existente. Xcode generó e
 Se cargó mediante TestFlight Internal Only. App Store Connect muestra build 3 Internal, ID 92ec4716-d4c3-422d-b7f6-2c8454c0e248, estado Testing, grupo Pruebas La Playita y una invitación. Xcode todavía esperaba la respuesta del análisis auxiliar en la última lectura; la disponibilidad de la compilación se confirmó directamente en App Store Connect. La prueba real en iPhone sigue pendiente. Francia continúa excluida de la disponibilidad pública configurada.
 
 La compilación por terminal volvió a detenerse por sandbox_apply al resolver SwiftPM; se completó usando Xcode. No se deshabilitó la validación ni se cambiaron protecciones para compilar.
+
+## Preparación de App Store (pendiente de envío)
+
+El propietario confirmó que la app funciona y autorizó preparar la publicación. Descripción, texto promocional, palabras clave, subtítulo y categoría Shopping guardados. Política https://playita-api.onrender.com/privacy y soporte https://playita-api.onrender.com/support publicados en Render (dd8ec54; dep-dclfe2jtqb8s73dbd5fg live), con el Gmail indicado por el propietario. Contacto privado de revisión guardado en App Store Connect; el teléfono no se publica en las páginas.
+
+El propietario confirmó ausencia de alcohol/tabaco y la exclusión temporal de la Unión Europea. Disponibilidad guardada en 148 territorios, todos los países UE excluidos, sin incorporación automática de futuros territorios. Clasificación calculada y guardada: 4+, sin categoría infantil. App Review sigue vacío, ficha Prepare for Submission; no se ha enviado ni publicado la app.
+
+Eliminación de cuenta implementada en 8536751, con retención comercial separada y abonos preservados, según autorización del propietario. CI 51187487569 aprobó compilación, tipos, 55 pruebas locales y 6 pruebas con PostgreSQL. Todavía NO desplegada ni incluida en la compilación 3. Clave Sign in with Apple preparada en el portal con alcance exclusivo al App ID de La Playita, pendiente de autorización antes de Register y de guardar el secreto en Render. No se han tocado las claves de otros proyectos.
+
+Siguen pendientes: activar credencial y validar revocación real, completar declaración de datos/SDK y contenido, preparar capturas apropiadas y una compilación cargada mediante App Store Connect (la 3 es Internal Only), verificar Google para usuarios nuevos fuera del modo de prueba y revisar los requisitos específicos de China continental antes del envío.

@@ -350,6 +350,98 @@ doc.paths["/auth/apple/verify"] = {
     },
   },
 };
+doc.paths["/auth/account/options"] = {
+  get: {
+    description:
+      "Sesión requerida. Indica confirmación Apple, disponibilidad de revocación y subject Google propio para limpiar el SDK local.",
+    responses: {
+      "200": {
+        description: "apple, available, googleSubject opcional",
+      },
+      "401": {
+        description: "Sesión no válida",
+      },
+    },
+  },
+};
+doc.paths["/auth/account/delete"] = {
+  post: {
+    description:
+      "Elimina exclusivamente el perfil de la sesión; conserva registros comerciales por separado. Web requiere CSRF. Apple requiere confirmación nueva, challenge y revocación antes de borrar accesos.",
+    requestBody: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            required: ["confirmation", "expectedUserId"],
+            properties: {
+              confirmation: {
+                type: "string",
+                enum: ["ELIMINAR"],
+              },
+              expectedUserId: {
+                type: "string",
+                format: "uuid",
+              },
+              apple: {
+                type: "object",
+                additionalProperties: false,
+                required: ["challengeId", "credential", "authorizationCode"],
+                properties: {
+                  challengeId: {
+                    type: "string",
+                    format: "uuid",
+                  },
+                  credential: {
+                    type: "string",
+                    minLength: 100,
+                    maxLength: 10000,
+                  },
+                  authorizationCode: {
+                    type: "string",
+                    minLength: 10,
+                    maxLength: 4096,
+                  },
+                  proof: {
+                    type: "string",
+                    minLength: 32,
+                    maxLength: 100,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    responses: {
+      "200": {
+        description:
+          "deleted y commercialRecordsRetained; cookies retiradas y sesiones revocadas",
+      },
+      "400": {
+        description:
+          "Confirmación inválida o Apple requiere confirmación nueva",
+      },
+      "401": {
+        description: "Sesión o challenge inválidos",
+      },
+      "403": {
+        description: "Origen o CSRF rechazados",
+      },
+      "409": {
+        description:
+          "Sesión cambió o último administrador debe transferir la gestión",
+      },
+      "503": {
+        description:
+          "Revocación Apple no configurada o proveedor no disponible; no se elimina el perfil",
+      },
+    },
+  },
+};
 doc.paths["/auth/google/challenge"] = {
   post: {
     security: [],
