@@ -9,12 +9,14 @@ public class PlayitaApplePlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationCon
     private var pending: CAPPluginCall?
     private var controller: ASAuthorizationController?
     private var state: String?
+    private var anchor: UIWindow?
 
     @objc func signIn(_ call: CAPPluginCall) {
         guard let nonce = call.getString("nonce"), !nonce.isEmpty else { call.reject("APPLE_INVALID_REQUEST"); return }
         DispatchQueue.main.async {
-            guard self.pending == nil, self.bridge?.viewController.view.window != nil else { call.reject("APPLE_BUSY"); return }
+            guard self.pending == nil, let window = self.bridge?.viewController?.view.window else { call.reject("APPLE_BUSY"); return }
             self.pending = call
+            self.anchor = window
             self.state = UUID().uuidString
             let request = ASAuthorizationAppleIDProvider().createRequest()
             request.requestedScopes = [.email]
@@ -28,10 +30,10 @@ public class PlayitaApplePlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationCon
         }
     }
     public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        return bridge!.viewController.view.window!
+        return anchor ?? ASPresentationAnchor()
     }
     public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        defer { pending = nil; self.controller = nil; state = nil }
+        defer { pending = nil; self.controller = nil; state = nil; anchor = nil }
         guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
               credential.state == state,
               let token = credential.identityToken,
@@ -42,6 +44,6 @@ public class PlayitaApplePlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationCon
     }
     public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
         pending?.reject((error as? ASAuthorizationError)?.code == .canceled ? "APPLE_CANCELLED" : "APPLE_SIGN_IN_FAILED")
-        pending = nil; self.controller = nil; state = nil
+        pending = nil; self.controller = nil; state = nil; anchor = nil
     }
 }
