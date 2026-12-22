@@ -43,3 +43,15 @@ El comando `outputs/ios/Compilar y firmar La Playita.command` prepara y archiva 
 El backend se actualizó con la migración 015 y APPLE_IOS_CLIENT_ID. Apple y Google están disponibles en producción. Xcode compiló y firmó el build 0.10.0 (2), con la capacidad de inicio Apple incluida. El archivo se conserva en outputs/ios/Minimarket-La-Playita-0.10.0-2.xcarchive. Build 2 recibido por Apple y en Processing (3:23 p. m. hora de Bogotá). La carga terminó con advertencias de un archivo auxiliar de análisis; todavía no se validó este build de punta a punta en iPhone.
 
 TestFlight: app 6850850413, grupo interno Pruebas La Playita, ID d07733eb-2856-4c84-8114-4cffab3016fe. Propietario agregado con autorización al grupo, sin distribución automática de futuras versiones ni compilación asignada aún. Build 1 procesado, bloqueado por Missing Compliance. Se preparó la declaración de biblioteca estándar por SQLCipher y queda pendiente confirmar el territorio de distribución; no se declaró una exención en Info.plist.
+
+## Distribución mundial confirmada
+
+El propietario confirmó distribución mundial, incluida Francia. En App Store Connect se indicó cifrado estándar por la biblioteca SQLCipher y se seleccionó disponibilidad en Francia. Apple exige cargar documentación de exportación/cifrado en App Information y aprobarla antes de obtener el código para Xcode. No se cargó ni se inventó una declaración regulatoria; TestFlight continúa bloqueado por cumplimiento. No se cambió el cifrado ni se alteraron las protecciones para evitar el requisito.
+
+## Actualización: Francia excluida (22 de diciembre de 2026)
+
+El propietario cambió el alcance: todos los territorios salvo Francia. Se guardó App Availability con 174 países o regiones; Francia figura como Not Available. Esta configuración no publica la app ni la envía a revisión.
+
+Para build 1 se completó la declaración de cifrado estándar, con disponibilidad en Francia en No. Apple lo habilitó y se asignó al grupo interno Pruebas La Playita: estado Testing, 1 tester y 1 build. La primera lectura del tester aún mostraba No Builds Available, por lo que no se confirma recepción de la invitación. Build 1 no incluye inicio con Apple; build 2 sí, y su último estado confirmado continúa siendo Processing. No se modificó el cifrado ni Info.plist para omitir requisitos.
+
+Comprobación posterior en App Store Connect: build 2 terminó el procesamiento y figura en el mismo grupo con estado Testing (2 builds, 1 tester). El tester autorizado figura Invited con fecha 22 de diciembre de 2026. Puede probarse 0.10.0 (2), que incluye inicio Apple; la prueba real en iPhone sigue pendiente. Esto sustituye el estado Processing y No Builds Available anotado arriba.

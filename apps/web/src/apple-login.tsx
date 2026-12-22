@@ -55,10 +55,12 @@ export function AppleLogin({
     <div className="apple-login">
       <Button
         className="apple-button"
+        aria-label="Iniciar sesión con Apple"
+        title="Iniciar sesión con Apple"
         disabled={disabled}
         onClick={() => void signIn()}
       >
-        <span aria-hidden="true"></span> Iniciar sesión con Apple
+        <span aria-hidden="true"></span>
       </Button>
       {error && <p role="alert">{error}</p>}
     </div>

@@ -2210,6 +2210,6 @@ label .MuiInputBase-root {
 }
 
 .apple-login { margin-top: 12px; text-align: center; }
-.apple-button.MuiButton-root { background: #000; color: #fff; border: 1px solid #000; min-height: 44px; border-radius: 8px; padding: 8px 16px; text-transform: none; }
+.apple-button.MuiButton-root { background: #000; color: #fff; border: 1px solid #000; width: 44px; min-width: 44px; height: 44px; min-height: 44px; border-radius: 8px; padding: 0; text-transform: none; }
 .apple-button.MuiButton-root:hover, .apple-button.MuiButton-root:focus-visible { background: #262626; color: #fff; }
-.apple-button span { font-size: 23px; margin-right: 8px; }
+.apple-button span { font-size: 23px; line-height: 1; }
