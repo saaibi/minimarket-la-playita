@@ -27,13 +27,14 @@ function nativeOperation<T>(fn: () => Promise<T>): Promise<T> {
 export async function disconnectNativePush(
   owner: string,
   platform: NativePushPlatform = defaultPlatform,
+  serverAlreadyRemoved = false,
 ) {
   if (!platform.android) return;
   const id = localStorage.getItem("playita-push-installation");
   await nativeOperation(async () => {
     if (auth.current?.actor.id !== owner) return;
     const outcomes = await Promise.allSettled([
-      id
+      id && !serverAlreadyRemoved
         ? auth
             .request(
               "/push/devices/unregister",

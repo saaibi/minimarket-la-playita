@@ -77,6 +77,7 @@ export class SessionClient {
       "/auth/guest",
       "/auth/google/challenge",
       "/auth/apple/challenge",
+      "/auth/account/delete",
       "/auth/options",
     ].includes(path);
     const response = await this.fetchTimed(
@@ -457,6 +458,56 @@ export class SessionClient {
     )
       await this.refresh();
     return this.config.mode === "native" ? { accessToken: this.access } : {};
+  }
+  async accountOptions(): Promise<{
+    apple: boolean;
+    available: boolean;
+    googleSubject?: string;
+  }> {
+    return this.raw("/auth/account/options", undefined, true);
+  }
+  async deleteAccount(
+    expectedUserId: string,
+    apple:
+      | {
+          challengeId: string;
+          credential: string;
+          authorizationCode: string;
+          proof?: string;
+        }
+      | undefined,
+    cleanup: () => Promise<void>,
+  ) {
+    if (this.current?.actor.id !== expectedUserId)
+      throw new SessionError(409, "SESSION_CHANGED");
+    const before = this.generation;
+    await this.raw(
+      "/auth/account/delete",
+      { confirmation: "ELIMINAR", expectedUserId, ...(apple ? { apple } : {}) },
+      true,
+    );
+    if (
+      before !== this.generation ||
+      this.current?.actor.id !== expectedUserId
+    ) {
+      await cleanup();
+      return;
+    }
+    const generation = ++this.generation;
+    this.access = "";
+    try {
+      if (this.config.mode === "native")
+        await this.locked(async () => {
+          if (generation === this.generation)
+            await this.config.vault!.remove("session");
+        });
+      await cleanup();
+    } finally {
+      if (generation === this.generation) {
+        this.config.intent?.set(false);
+        this.set(null);
+      }
+    }
   }
   async logout() {
     const generation = ++this.generation;

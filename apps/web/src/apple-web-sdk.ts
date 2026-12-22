@@ -8,7 +8,9 @@ export type AppleWebSdk = {
       nonce: string;
       usePopup: boolean;
     }): void;
-    signIn(): Promise<{ authorization: { id_token: string; state: string } }>;
+    signIn(): Promise<{
+      authorization: { id_token: string; code: string; state: string };
+    }>;
   };
 };
 let loading: Promise<AppleWebSdk> | undefined;

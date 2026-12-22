@@ -1,3 +1,4 @@
+import type { AppleRevoker } from "./apple-revoke.js";
 import {
   openingBalanceSchema,
   recordOpeningCredit,
@@ -59,6 +60,7 @@ export class AuthService {
     private google?: GoogleVerifier,
     private apple?: AppleVerifier,
     private appleWeb?: { verifier: AppleVerifier; redirectUri: string },
+    private appleRevoker?: AppleRevoker,
   ) {}
   async init() {
     this.dummy = await hashPassword(random());
@@ -277,6 +279,190 @@ export class AuthService {
           actor: { ...s.actor, label: s.label, guest: s.guest },
           accessExpiresAt: s.expires,
         });
+      }
+      if (req.method === "GET" && path === "/auth/account/options") {
+        const session = await this.protect(req);
+        const apple =
+          (
+            await this.pool.query(
+              "SELECT 1 FROM apple_identities WHERE user_id=$1",
+              [session.actor.id],
+            )
+          ).rowCount! > 0;
+        const google = (
+          await this.pool.query(
+            "SELECT subject FROM google_identities WHERE user_id=$1",
+            [session.actor.id],
+          )
+        ).rows[0];
+        return res.json({
+          apple,
+          googleSubject: google?.subject,
+          available: !apple || !!this.appleRevoker,
+        });
+      }
+      if (req.method === "POST" && path === "/auth/account/delete") {
+        const session = await this.protect(req);
+        const input = z
+          .object({
+            confirmation: z.literal("ELIMINAR"),
+            expectedUserId: z.uuid(),
+            apple: z
+              .object({
+                challengeId: z.uuid(),
+                credential: z.string().min(100).max(10000),
+                authorizationCode: z.string().min(10).max(4096),
+                proof: z.string().min(32).max(100).optional(),
+              })
+              .strict()
+              .optional(),
+          })
+          .strict()
+          .parse(body);
+        if (input.expectedUserId !== session.actor.id)
+          throw new AuthError(409, "SESSION_CHANGED");
+        await this.rate(req, session.actor.id, "account-delete", 5);
+        const db = await this.pool.connect();
+        let families: { family_id: string }[] = [];
+        try {
+          await db.query("BEGIN");
+          await db.query("SELECT pg_advisory_xact_lock(77332003)");
+          const user = (
+            await db.query(
+              "SELECT * FROM app_users WHERE id=$1 AND active AND deleted_at IS NULL FOR UPDATE",
+              [session.actor.id],
+            )
+          ).rows[0];
+          if (!user) throw new AuthError(401, "AUTH_REQUIRED");
+          if (
+            user.role === "admin" &&
+            (
+              await db.query(
+                "SELECT 1 FROM app_users WHERE role='admin' AND active AND id<>$1",
+                [user.id],
+              )
+            ).rowCount === 0
+          )
+            throw new AuthError(409, "LAST_ADMIN_TRANSFER_REQUIRED");
+          const apple = (
+            await db.query(
+              "SELECT subject FROM apple_identities WHERE user_id=$1",
+              [user.id],
+            )
+          ).rows[0];
+          if (apple) {
+            const verifier =
+              session.client === "native"
+                ? this.apple
+                : this.appleWeb?.verifier;
+            if (!this.appleRevoker || !verifier)
+              throw new AuthError(503, "APPLE_REVOCATION_NOT_CONFIGURED");
+            if (!input.apple) throw new AuthError(400, "APPLE_REAUTH_REQUIRED");
+            const proof =
+              session.client === "native"
+                ? input.apple.proof
+                : this.cookies(req).playita_apple;
+            if (!proof) throw new AuthError(401, "APPLE_SIGNIN_FAILED");
+            const challenge = (
+              await db.query(
+                "UPDATE apple_challenges SET consumed_at=$4 WHERE id=$1 AND client_type=$2 AND proof_hash=$3 AND consumed_at IS NULL AND expires_at>$4 AND attempts<5 RETURNING nonce",
+                [
+                  input.apple.challengeId,
+                  session.client,
+                  digest(proof),
+                  new Date(this.clock()),
+                ],
+              )
+            ).rows[0];
+            if (!challenge) throw new AuthError(401, "APPLE_SIGNIN_FAILED");
+            try {
+              const identity = await verifier.verify(
+                input.apple.credential,
+                challenge.nonce,
+              );
+              if (identity.subject !== apple.subject)
+                throw Error("Wrong Apple account");
+              await this.appleRevoker.revoke(
+                input.apple.authorizationCode,
+                verifier,
+                challenge.nonce,
+                apple.subject,
+                session.client === "web"
+                  ? this.appleWeb?.redirectUri
+                  : undefined,
+              );
+            } catch {
+              throw new AuthError(503, "APPLE_REVOCATION_FAILED");
+            }
+          }
+          const commercial =
+            (
+              await db.query(
+                "SELECT 1 FROM orders WHERE owner_id=$1 OR customer_id=$1::uuid UNION ALL SELECT 1 FROM credit_openings WHERE client_id=$1::uuid UNION ALL SELECT 1 FROM inventory_audit WHERE actor_id=$1 LIMIT 1",
+                [user.id],
+              )
+            ).rowCount! > 0;
+          if (commercial && (user.email || user.phone))
+            await db.query(
+              "INSERT INTO retained_customer_records(user_id,label,contact) VALUES($1,$2,$3) ON CONFLICT(user_id) DO NOTHING",
+              [user.id, user.email || user.phone, user.phone || ""],
+            );
+          families = (
+            await db.query(
+              "SELECT DISTINCT family_id FROM auth_sessions WHERE user_id=$1",
+              [user.id],
+            )
+          ).rows;
+          await db.query(
+            "DELETE FROM push_deliveries WHERE user_id=$1 OR installation_id IN (SELECT installation_id FROM push_devices WHERE user_id=$1) OR event_id IN (SELECT id FROM events WHERE owner_id=$1::text)",
+            [user.id],
+          );
+          await db.query("DELETE FROM push_devices WHERE user_id=$1", [
+            user.id,
+          ]);
+          await db.query(
+            "DELETE FROM notification_reads WHERE user_id=$1 OR event_id IN (SELECT id FROM events WHERE owner_id=$1)",
+            [user.id],
+          );
+          await db.query("DELETE FROM events WHERE owner_id=$1", [user.id]);
+          await db.query(
+            "DELETE FROM inventory_notice_reads WHERE user_id=$1",
+            [user.id],
+          );
+          await db.query("DELETE FROM idempotency WHERE actor_id=$1", [
+            user.id,
+          ]);
+          await db.query("DELETE FROM google_identities WHERE user_id=$1", [
+            user.id,
+          ]);
+          await db.query("DELETE FROM apple_identities WHERE user_id=$1", [
+            user.id,
+          ]);
+          await db.query("DELETE FROM auth_sessions WHERE user_id=$1", [
+            user.id,
+          ]);
+          if (user.phone)
+            await db.query("DELETE FROM otp_challenges WHERE phone=$1", [
+              user.phone,
+            ]);
+          await db.query(
+            "UPDATE inventory_audit SET before_data=before_data-'email'-'phone',after_data=after_data-'email'-'phone' WHERE entity_id=$1 AND kind LIKE 'account.%'",
+            [user.id],
+          );
+          await db.query(
+            "UPDATE app_users SET email=NULL,phone=NULL,password_hash=NULL,active=false,deleted_at=$2 WHERE id=$1",
+            [user.id, new Date(this.clock())],
+          );
+          await db.query("COMMIT");
+        } catch (e) {
+          await db.query("ROLLBACK");
+          throw e;
+        } finally {
+          db.release();
+        }
+        for (const family of families) this.revoke(family.family_id);
+        this.clear(res);
+        return res.json({ deleted: true, commercialRecordsRetained: true });
       }
       if (req.method === "GET" && path === "/auth/options")
         return res.json({
@@ -778,7 +964,7 @@ export class AuthService {
         return res.json(
           (
             await this.pool.query(
-              "SELECT id,email,phone,active,(SELECT jsonb_build_object('id',o.id,'amountCop',o.amount_cop,'note',o.reason) FROM credit_openings o WHERE o.client_id=app_users.id) AS \"openingBalance\",credit_enabled AS \"creditEnabled\",created_at AS \"createdAt\" FROM app_users WHERE role='buyer' AND NOT is_guest ORDER BY created_at",
+              "SELECT id,email,phone,active,(SELECT jsonb_build_object('id',o.id,'amountCop',o.amount_cop,'note',o.reason) FROM credit_openings o WHERE o.client_id=app_users.id) AS \"openingBalance\",credit_enabled AS \"creditEnabled\",created_at AS \"createdAt\" FROM app_users WHERE role='buyer' AND NOT is_guest AND deleted_at IS NULL ORDER BY created_at",
             )
           ).rows,
         );
@@ -900,7 +1086,7 @@ export class AuthService {
           await db.query("BEGIN");
           const user = (
             await db.query(
-              "SELECT id,email,role,credit_enabled,is_guest FROM app_users WHERE id=$1 FOR UPDATE",
+              "SELECT id,email,role,credit_enabled,is_guest FROM app_users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
               [id],
             )
           ).rows[0];
@@ -947,7 +1133,7 @@ export class AuthService {
           return res.json(
             (
               await this.pool.query(
-                "SELECT id,email,role,active,(SELECT jsonb_build_object('id',o.id,'amountCop',o.amount_cop,'note',o.reason) FROM credit_openings o WHERE o.client_id=app_users.id) AS \"openingBalance\",credit_enabled AS \"creditEnabled\" FROM app_users WHERE role IN ('admin','seller') ORDER BY created_at",
+                "SELECT id,email,role,active,(SELECT jsonb_build_object('id',o.id,'amountCop',o.amount_cop,'note',o.reason) FROM credit_openings o WHERE o.client_id=app_users.id) AS \"openingBalance\",credit_enabled AS \"creditEnabled\" FROM app_users WHERE role IN ('admin','seller') AND deleted_at IS NULL ORDER BY created_at",
               )
             ).rows,
           );
@@ -983,9 +1169,10 @@ export class AuthService {
           await db.query("BEGIN");
           await db.query("SELECT pg_advisory_xact_lock(77332003)");
           const user = (
-            await db.query("SELECT * FROM app_users WHERE id=$1 FOR UPDATE", [
-              id,
-            ])
+            await db.query(
+              "SELECT * FROM app_users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
+              [id],
+            )
           ).rows[0];
           if (!user || user.role === "buyer")
             throw new AuthError(404, "NOT_FOUND");

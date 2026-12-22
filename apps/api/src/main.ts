@@ -44,6 +44,16 @@ if (process.env.APPLE_WEB_CLIENT_ID && process.env.APPLE_WEB_REDIRECT_URI) {
     redirectUri: redirect.href,
   };
 }
+const appleRevoker =
+  process.env.APPLE_SIGNIN_TEAM_ID &&
+  process.env.APPLE_SIGNIN_KEY_ID &&
+  process.env.APPLE_SIGNIN_PRIVATE_KEY
+    ? new (await import("./apple-revoke.js")).AppleTokenRevoker(
+        process.env.APPLE_SIGNIN_TEAM_ID,
+        process.env.APPLE_SIGNIN_KEY_ID,
+        process.env.APPLE_SIGNIN_PRIVATE_KEY,
+      )
+    : undefined;
 const publicContact =
   process.env.PUBLIC_SUPPORT_EMAIL && process.env.PUBLIC_PRIVACY_OWNER
     ? {
@@ -53,6 +63,7 @@ const publicContact =
     : undefined;
 const server = await createApp({
   publicContact,
+  appleRevoker,
   appleWeb,
   appleVerifier,
   googleVerifier,

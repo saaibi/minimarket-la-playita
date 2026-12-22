@@ -1,3 +1,4 @@
+import { AccountDeletion } from "./account-deletion.js";
 import { PublicLinks } from "./public-links.js";
 import { SalesHistory } from "./sales-history.js";
 import {
@@ -1111,6 +1112,44 @@ export function Shop() {
               <h1>Notificaciones</h1>
               {noticesBody()}
             </>
+          )}
+          {view === "settings" && (
+            <AccountDeletion
+              owner={session.actor.id}
+              beforeDelete={async () => {
+                const rows = await box.current?.list();
+                if (
+                  rows?.some(
+                    (row) => row.status !== "synced" && !row.resolved_by,
+                  ) ||
+                  (await box.current?.pendingSale()) ||
+                  (await box.current?.pendingCreditAttempt()) ||
+                  webAttempt.current ||
+                  localStorage.getItem(
+                    "playita-credit-attempt:" + session.actor.id,
+                  )
+                )
+                  throw Error(
+                    "Primero sincroniza o resuelve los pedidos y operaciones pendientes de este dispositivo.",
+                  );
+              }}
+              cleanup={async () => {
+                await disconnectNativePush(session.actor.id, undefined, true);
+                const ownBox =
+                  box.current?.owner === session.actor.id
+                    ? box.current
+                    : native
+                      ? await openNativeOutbox(session.actor.id)
+                      : null;
+                await ownBox?.eraseOwner();
+                localStorage.removeItem(
+                  "playita-credit-attempt:" + session.actor.id,
+                );
+                localStorage.removeItem(
+                  "playita-push-enabled:" + session.actor.id,
+                );
+              }}
+            />
           )}
           {view === "settings" && <PublicLinks />}
           {view === "settings" && <NativePushControl push={nativePush} />}

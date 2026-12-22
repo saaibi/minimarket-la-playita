@@ -289,3 +289,53 @@ test("Google preparado: no permite completar un challenge después de cambiar se
   );
   assert.equal(client.current!.actor.id, "different-owner");
 });
+
+test("Eliminar cuenta limpia vault propio y no cierra una sesión que cambió durante la petición", async () => {
+  const vault = new TestVault();
+  let owner = "a",
+    release: () => void = () => {},
+    delayed = false;
+  const client = new SessionClient({
+    base: "http://test",
+    mode: "native",
+    vault,
+    fetch: async (input) => {
+      if (String(input).endsWith("/auth/account/delete")) {
+        if (delayed)
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        return Response.json({ deleted: true });
+      }
+      return Response.json({
+        actor: actor(owner),
+        accessToken: "access-" + owner,
+        refreshToken: "refresh-" + owner,
+        accessExpiresAt: Date.now() + 300000,
+      });
+    },
+  });
+  await client.guest();
+  let cleaned = 0;
+  await client.deleteAccount("a", undefined, async () => {
+    cleaned++;
+  });
+  assert.equal(client.current, null);
+  assert.equal(await vault.get("session"), null);
+  assert.equal(cleaned, 1);
+  await client.guest();
+  delayed = true;
+  const deleting = client.deleteAccount("a", undefined, async () => {
+    cleaned++;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  owner = "b";
+  await client.guest();
+  release();
+  await deleting;
+  assert.equal(
+    (client.current as { actor: { id: string } } | null)?.actor.id,
+    "b",
+  );
+  assert.ok((await vault.get("session"))?.includes("refresh-b"));
+});

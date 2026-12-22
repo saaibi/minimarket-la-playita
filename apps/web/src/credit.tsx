@@ -484,7 +484,9 @@ export function Credits({
           <article className="panel credit-account-card" key={c.id}>
             <h2>{c.name}</h2>
             <small>
-              Crédito {c.creditEnabled ? "habilitado" : "deshabilitado"}
+              {c.accountDeleted
+                ? "Cuenta eliminada · Registro comercial"
+                : `Crédito ${c.creditEnabled ? "habilitado" : "deshabilitado"}`}
             </small>
             {c.contact && <small>{c.contact}</small>}
             <p

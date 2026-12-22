@@ -31,9 +31,18 @@ test(
           keys: [{ ...(await exportJWK(publicKey)), kid: "test" }],
         }),
       );
+      let revokeFailure = false,
+        revoked = 0;
       server = await createApp({
         databaseUrl: url.toString(),
         appleVerifier: verifier,
+        appleRevoker: {
+          revoke: async (_code, _verifier, _nonce, subject) => {
+            assert.equal(subject, "apple-delete");
+            if (revokeFailure) throw Error("Provider unavailable");
+            revoked++;
+          },
+        },
         appleWeb: {
           verifier: webVerifier,
           redirectUri: "https://playita-api.onrender.com/login",
@@ -47,12 +56,16 @@ test(
         body?: unknown,
         client = "native",
         cookie = "",
+        access = "",
+        csrf = "",
       ) {
         const r = await fetch(base + path, {
           method: body === undefined ? "GET" : "POST",
           headers: {
             "Content-Type": "application/json",
             Cookie: cookie,
+            "X-CSRF-Token": csrf,
+            ...(access ? { Authorization: "Bearer " + access } : {}),
             "X-Playita-Client": client,
             Origin:
               client === "web"
@@ -212,6 +225,202 @@ test(
         (await req("/auth/apple/verify", { ...escalation, role: "admin" }))
           .status,
         400,
+      );
+      const deleting = (
+        await req(
+          "/auth/apple/verify",
+          await payload("apple-delete", "delete@example.invalid"),
+        )
+      ).data;
+      const deletingId = deleting.actor.id;
+      await server.pool.query(
+        "UPDATE app_users SET credit_enabled=true WHERE id=$1",
+        [deletingId],
+      );
+      const openingId = crypto.randomUUID();
+      await server.pool.query(
+        "INSERT INTO credit_openings(id,client_id,amount_cop,reason,actor_id) VALUES($1,$2,12000,'Deuda previa',$3)",
+        [openingId, deletingId, id],
+      );
+      await server.pool.query(
+        "INSERT INTO credit_opening_payments(id,opening_id,amount_cop,actor_id) VALUES($1,$2,3000,$3)",
+        [crypto.randomUUID(), openingId, id],
+      );
+      const stock = (
+        await server.pool.query("SELECT SUM(stock) AS stock FROM products")
+      ).rows[0].stock;
+      const del = { confirmation: "ELIMINAR", expectedUserId: deletingId };
+      assert.equal(
+        (
+          await req(
+            "/auth/account/delete",
+            del,
+            "native",
+            "",
+            deleting.accessToken,
+          )
+        ).status,
+        400,
+      );
+      const appleDel = {
+        ...(await payload("apple-delete", "delete@example.invalid")),
+        authorizationCode: "one-use-authorization-code",
+      };
+      assert.equal(
+        (
+          await req(
+            "/auth/account/delete",
+            { ...del, expectedUserId: crypto.randomUUID(), apple: appleDel },
+            "native",
+            "",
+            deleting.accessToken,
+          )
+        ).status,
+        409,
+      );
+      revokeFailure = true;
+      assert.equal(
+        (
+          await req(
+            "/auth/account/delete",
+            { ...del, apple: appleDel },
+            "native",
+            "",
+            deleting.accessToken,
+          )
+        ).status,
+        503,
+      );
+      assert.equal(
+        (
+          await server.pool.query("SELECT active FROM app_users WHERE id=$1", [
+            deletingId,
+          ])
+        ).rows[0].active,
+        true,
+      );
+      revokeFailure = false;
+      const deleted = await req(
+        "/auth/account/delete",
+        {
+          ...del,
+          apple: {
+            ...(await payload("apple-delete", "delete@example.invalid")),
+            authorizationCode: "another-single-use-code",
+          },
+        },
+        "native",
+        "",
+        deleting.accessToken,
+      );
+      assert.equal(deleted.status, 200, JSON.stringify(deleted.data));
+      assert.equal(revoked, 1);
+      const erased = (
+        await server.pool.query("SELECT * FROM app_users WHERE id=$1", [
+          deletingId,
+        ])
+      ).rows[0];
+      assert.equal(erased.email, null);
+      assert.equal(erased.phone, null);
+      assert.equal(erased.password_hash, null);
+      assert.equal(erased.active, false);
+      assert.ok(erased.deleted_at);
+      assert.equal(
+        (
+          await server.pool.query(
+            "SELECT 1 FROM auth_sessions WHERE user_id=$1 UNION ALL SELECT 1 FROM apple_identities WHERE user_id=$1",
+            [deletingId],
+          )
+        ).rowCount,
+        0,
+      );
+      assert.equal(
+        (await req("/auth/me", undefined, "native", "", deleting.accessToken))
+          .status,
+        401,
+      );
+      assert.equal(
+        (await server.pool.query("SELECT SUM(stock) AS stock FROM products"))
+          .rows[0].stock,
+        stock,
+      );
+      const detail = await server.store.creditDetail(
+        { id, role: "admin" },
+        deletingId,
+      );
+      assert.equal(detail!.balanceCop, 9000);
+      assert.equal(detail!.name, "delete@example.invalid");
+      assert.ok(
+        (await server.store.creditClients()).find((c) => c.id === deletingId)
+          ?.accountDeleted,
+      );
+      await server.store.clientCreditPayment(
+        { id, role: "admin" },
+        crypto.randomUUID(),
+        deletingId,
+        1000,
+        9000,
+      );
+      assert.equal(
+        (await server.store.creditDetail({ id, role: "admin" }, deletingId))!
+          .balanceCop,
+        8000,
+      );
+      const returning = (
+        await req(
+          "/auth/apple/verify",
+          await payload("apple-delete", "delete@example.invalid"),
+        )
+      ).data;
+      assert.notEqual(returning.actor.id, deletingId);
+      assert.equal(returning.actor.role, "buyer");
+      const guest = (await req("/auth/guest", {})).data;
+      assert.equal(
+        (
+          await req(
+            "/auth/account/delete",
+            { confirmation: "ELIMINAR", expectedUserId: guest.actor.id },
+            "native",
+            "",
+            guest.accessToken,
+          )
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await req("/auth/me", undefined, "native", "", guest.accessToken))
+          .status,
+        401,
+      );
+      const webGuest = await req("/auth/guest", {}, "web");
+      const webCookies = webGuest.cookies
+        .map((v) => v.split(";")[0])
+        .join("; ");
+      const csrf = webGuest.cookies
+        .find((v) => v.startsWith("playita_csrf="))!
+        .split(";")[0]!
+        .split("=")[1]!;
+      const webDelete = {
+        confirmation: "ELIMINAR",
+        expectedUserId: webGuest.data.actor.id,
+      };
+      assert.equal(
+        (await req("/auth/account/delete", webDelete, "web", webCookies))
+          .status,
+        403,
+      );
+      assert.equal(
+        (
+          await req(
+            "/auth/account/delete",
+            webDelete,
+            "web",
+            webCookies,
+            "",
+            csrf,
+          )
+        ).status,
+        200,
       );
     } finally {
       if (server) {

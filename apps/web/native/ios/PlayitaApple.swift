@@ -40,7 +40,8 @@ public class PlayitaApplePlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationCon
               let identity = String(data: token, encoding: .utf8) else {
             pending?.reject("APPLE_SIGN_IN_FAILED"); return
         }
-        pending?.resolve(["credential": identity])
+        let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        pending?.resolve(["credential": identity, "authorizationCode": code])
     }
     public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
         pending?.reject((error as? ASAuthorizationError)?.code == .canceled ? "APPLE_CANCELLED" : "APPLE_SIGN_IN_FAILED")

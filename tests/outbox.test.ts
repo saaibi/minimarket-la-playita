@@ -187,3 +187,21 @@ test("SQLite real: autenticación vencida conserva clave y permite reintento tra
   assert.deepEqual(keys, [key, key]);
   db.close();
 });
+
+test("SQLite: eliminación local borra solo los datos del propietario eliminado", async () => {
+  const db = new NodeSqliteDriver(":memory:");
+  const a = new Outbox(db, "delete-a"),
+    b = new Outbox(db, "keep-b");
+  await a.init();
+  await b.init();
+  await a.enqueue(draft);
+  await b.enqueue(draft);
+  await a.saveCatalog([{ name: "a" }]);
+  await b.saveCatalog([{ name: "b" }]);
+  await a.eraseOwner();
+  assert.equal((await a.list()).length, 0);
+  assert.equal(await a.catalog(), null);
+  assert.equal((await b.list()).length, 1);
+  assert.ok(await b.catalog());
+  db.close();
+});

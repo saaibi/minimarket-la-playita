@@ -75,6 +75,26 @@ export class Outbox {
       }
     });
   }
+  eraseOwner() {
+    return this.exclusive(async () => {
+      await this.db.execute("BEGIN IMMEDIATE");
+      try {
+        for (const table of [
+          "outbox",
+          "catalog_cache",
+          "pos_attempts",
+          "credit_attempts",
+        ])
+          await this.db.run(`DELETE FROM ${table} WHERE owner_id=?`, [
+            this.owner,
+          ]);
+        await this.db.execute("COMMIT");
+      } catch (error) {
+        await this.db.execute("ROLLBACK");
+        throw error;
+      }
+    });
+  }
   pendingCreditAttempt() {
     return this.exclusive(
       async () =>

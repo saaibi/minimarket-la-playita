@@ -1,3 +1,4 @@
+import type { AppleRevoker } from "./apple-revoke.js";
 import { publicPages, type PublicContact } from "./public-pages.js";
 import { webFrontend } from "./web-frontend.js";
 import { businessReport, reportRange } from "./analytics.js";
@@ -647,6 +648,7 @@ export async function createApp(config: {
   verificationProvider?: VerificationProvider;
   googleVerifier?: GoogleVerifier;
   appleVerifier?: AppleVerifier;
+  appleRevoker?: AppleRevoker;
   appleWeb?: { verifier: AppleVerifier; redirectUri: string };
   origins?: string[];
   pushSender?: PushSender;
@@ -713,6 +715,7 @@ export async function createApp(config: {
     config.googleVerifier,
     config.appleVerifier,
     config.appleWeb,
+    config.appleRevoker,
   );
   await auth.init();
   app.use(async (req: any, res: any, next: () => void) => {

@@ -507,10 +507,10 @@ export class Store {
   async creditClients() {
     return (
       await this.pool
-        .query(`SELECT c.id,COALESCE(c.email,c.phone) AS name,'' AS contact,c.role,c.active,c.credit_enabled AS \"creditEnabled\",
+        .query(`SELECT c.id,COALESCE(c.email,c.phone,r.label,'Cuenta eliminada') AS name,'' AS contact,c.role,c.active,(c.deleted_at IS NOT NULL) AS \"accountDeleted\",c.credit_enabled AS \"creditEnabled\",
       (COALESCE((SELECT SUM(o.total_cop) FROM credit_sales s JOIN orders o ON o.id=s.order_id WHERE s.client_id=c.id),0)+COALESCE((SELECT amount_cop FROM credit_openings WHERE client_id=c.id),0))::bigint AS "chargedCop",
       (COALESCE((SELECT SUM(p.amount_cop) FROM credit_payments p JOIN credit_sales s ON s.order_id=p.order_id WHERE s.client_id=c.id),0)+COALESCE((SELECT SUM(p.amount_cop) FROM credit_opening_payments p JOIN credit_openings o ON o.id=p.opening_id WHERE o.client_id=c.id),0))::bigint AS "paidCop"
-      FROM app_users c WHERE NOT c.is_guest ORDER BY c.created_at`)
+      FROM app_users c LEFT JOIN retained_customer_records r ON r.user_id=c.id WHERE NOT c.is_guest AND (c.deleted_at IS NULL OR r.user_id IS NOT NULL) ORDER BY c.created_at`)
     ).rows.map((c) => ({
       ...c,
       chargedCop: Number(c.chargedCop),
@@ -521,7 +521,7 @@ export class Store {
   async creditDetail(actor: Actor, id: string) {
     const client = (
       await this.pool.query(
-        "SELECT id,COALESCE(email,phone) AS name,'' AS contact,credit_enabled AS \"creditEnabled\" FROM app_users WHERE id=$1 AND NOT is_guest",
+        "SELECT c.id,COALESCE(c.email,c.phone,r.label,'Cuenta eliminada') AS name,'' AS contact,(c.deleted_at IS NOT NULL) AS \"accountDeleted\",c.credit_enabled AS \"creditEnabled\" FROM app_users c LEFT JOIN retained_customer_records r ON r.user_id=c.id WHERE c.id=$1 AND NOT c.is_guest",
         [id],
       )
     ).rows[0];

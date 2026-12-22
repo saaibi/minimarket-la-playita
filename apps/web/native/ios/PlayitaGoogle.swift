@@ -7,9 +7,19 @@ public class PlayitaGooglePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "PlayitaGoogle"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "options", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "signOut", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "signIn", returnType: CAPPluginReturnPromise)
     ]
     private var pending = false
+
+    @objc func signOut(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let subject = call.getString("subject"), GIDSignIn.sharedInstance.currentUser?.userID == subject {
+                GIDSignIn.sharedInstance.signOut()
+            }
+            call.resolve()
+        }
+    }
 
     @objc func options(_ call: CAPPluginCall) {
         let client = Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String ?? ""
