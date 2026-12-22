@@ -27,7 +27,7 @@ La compilación por terminal desde el agente quedó bloqueada al resolver Swift 
 
 ## Antes de App Store
 
-Al conservar Google como acceso principal, revisar la regla 4.8 y añadir una alternativa equivalente de privacidad, normalmente Iniciar sesión con Apple. Esto necesita implementación nativa y verificación de identidad en servidor, todavía pendientes. También revisar política de privacidad, eliminación de cuenta, declaraciones de datos/SDK y metadatos de la ficha. No declarar cumplimiento sin revisarlo.
+Al conservar Google como acceso principal, revisar la regla 4.8 y añadir una alternativa equivalente de privacidad, normalmente Iniciar sesión con Apple. El flujo nativo y la verificación de identidad Apple ya están implementados en el build 2; falta comprobar el acceso real en iPhone. También revisar política de privacidad, eliminación de cuenta, declaraciones de datos/SDK y metadatos de la ficha. No declarar cumplimiento sin revisarlo.
 
 Referencias oficiales:
 - [Google Sign-In iOS](https://developers.google.com/identity/sign-in/ios/start-integrating)
@@ -37,3 +37,9 @@ Referencias oficiales:
 ## Compilación desde el Mac del propietario
 
 El comando `outputs/ios/Compilar y firmar La Playita.command` prepara y archiva usando el equipo confirmado. Ejecutarlo en Terminal del Mac, fuera del entorno restringido del agente. Guarda el registro en `development/.runtime/ios-owner-build.log`. No sube el archivo a TestFlight ni publica en App Store. Xcode puede pedir acceso al llavero o gestionar el certificado/perfil mediante la cuenta ya iniciada. No hay archivo firmado mientras el comando no termine correctamente.
+
+## Actualización: inicio Apple y build 2
+
+El backend se actualizó con la migración 015 y APPLE_IOS_CLIENT_ID. Apple y Google están disponibles en producción. Xcode compiló y firmó el build 0.10.0 (2), con la capacidad de inicio Apple incluida. El archivo se conserva en outputs/ios/Minimarket-La-Playita-0.10.0-2.xcarchive. Build 2 recibido por Apple y en Processing (3:23 p. m. hora de Bogotá). La carga terminó con advertencias de un archivo auxiliar de análisis; todavía no se validó este build de punta a punta en iPhone.
+
+TestFlight: app 6850850413, grupo interno Pruebas La Playita, ID d07733eb-2856-4c84-8114-4cffab3016fe. Propietario agregado con autorización al grupo, sin distribución automática de futuras versiones ni compilación asignada aún. Build 1 procesado, bloqueado por Missing Compliance. Se preparó la declaración de biblioteca estándar por SQLCipher y queda pendiente confirmar el territorio de distribución; no se declaró una exención en Info.plist.
