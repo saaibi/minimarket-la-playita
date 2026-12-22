@@ -943,7 +943,7 @@ footer {
   }
 }
 
-.login-page .panel > button.google-button {
+.login-page .google-button.MuiButton-root {
   background: #fff;
   color: #1f1f1f;
   border: 1px solid #747775;
@@ -2209,7 +2209,9 @@ label .MuiInputBase-root {
   gap: 10px;
 }
 
-.apple-login { margin-top: 12px; text-align: center; }
-.apple-button.MuiButton-root { background: #000; color: #fff; border: 1px solid #000; width: 44px; min-width: 44px; height: 44px; min-height: 44px; border-radius: 8px; padding: 0; text-transform: none; }
+.social-login-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin: 12px 0; }
+.social-login-actions .google-web-button, .login-page .social-login-actions .google-button.MuiButton-root { margin: 0; }
+.social-login-actions > p { flex-basis: 100%; margin: 0; text-align: center; order: 1; }
+.apple-login { display: contents; }
+.apple-button.MuiButton-root { background: #000; color: #fff; border: 1px solid #000; width: 40px; min-width: 40px; height: 40px; min-height: 40px; border-radius: 50%; padding: 0; text-transform: none; }
 .apple-button.MuiButton-root:hover, .apple-button.MuiButton-root:focus-visible { background: #262626; color: #fff; }
-.apple-button span { font-size: 23px; line-height: 1; }

@@ -46,8 +46,10 @@ export function Login() {
           este navegador o app; no permite recuperar pedidos desde otro
           dispositivo.
         </small>
-        <GoogleLogin disabled={busy} onBusy={setBusy} />
-        <AppleLogin disabled={busy} onBusy={setBusy} />
+        <div className="social-login-actions">
+          <GoogleLogin disabled={busy} onBusy={setBusy} />
+          <AppleLogin disabled={busy} onBusy={setBusy} />
+        </div>
         <small>
           Google solo se usa para identificarte. No solicitamos acceso a Gmail
           ni a tus contactos.
