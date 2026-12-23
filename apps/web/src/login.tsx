@@ -26,17 +26,13 @@ export function Login() {
   }
   return (
     <main className="login-page">
-      <div className="login-brand">
+      <header className="login-brand">
         <Brand />
-        <p className="eyebrow">CERCA DE TI, CADA DÍA</p>
-      </div>
-      <section className="intro">
-        <p className="eyebrow">BIENVENIDO A LA PLAYITA</p>
-        <h1>Bienvenido a tu tienda.</h1>
+        <h1>Bienvenido a tu tienda</h1>
         <p>
-          Compra para recoger. Puedes entrar como invitado sin crear una cuenta.
+          Compra para recoger. Entra con tu cuenta o continúa como invitado.
         </p>
-      </section>
+      </header>
       <section className="panel">
         <h2>Entrar a la tienda</h2>
         <Button disabled={busy} onClick={() => void act(() => auth.guest())}>
@@ -56,10 +52,12 @@ export function Login() {
           ni a tus contactos.
         </small>
       </section>
+      {error && (
+        <p role="alert" className="status">
+          {error}
+        </p>
+      )}
       <PublicLinks />
-      <p role="alert" className="status">
-        {error}
-      </p>
     </main>
   );
 }

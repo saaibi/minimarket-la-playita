@@ -1113,6 +1113,18 @@ export function Shop() {
               {noticesBody()}
             </>
           )}
+          {view === "settings" && <NativePushControl push={nativePush} />}
+          {view === "settings" && !admin && (
+            <>
+              <div className="heading">
+                <h1>Ajustes</h1>
+              </div>
+              <TextSizeSettings />
+            </>
+          )}
+          {view === "settings" && admin && session.mode === "authenticated" && (
+            <Settings api={request} schedule={schedule} reload={reload} />
+          )}
           {view === "settings" && (
             <AccountDeletion
               owner={session.actor.id}
@@ -1152,18 +1164,6 @@ export function Shop() {
             />
           )}
           {view === "settings" && <PublicLinks />}
-          {view === "settings" && <NativePushControl push={nativePush} />}
-          {view === "settings" && !admin && (
-            <>
-              <div className="heading">
-                <h1>Ajustes</h1>
-              </div>
-              <TextSizeSettings />
-            </>
-          )}
-          {view === "settings" && admin && session.mode === "authenticated" && (
-            <Settings api={request} schedule={schedule} reload={reload} />
-          )}
         </main>
         <footer>Minimarket La Playita · Recogida en tienda · COP</footer>
       </div>
