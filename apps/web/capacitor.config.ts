@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 const config: CapacitorConfig = {
   appId: "co.laplayita.minimarket",
-  appName: "Minimarket La Playita",
+  appName: "La Playita",
   webDir: "dist",
   plugins: {
     CapacitorSQLite: {

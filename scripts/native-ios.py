@@ -20,6 +20,7 @@ p = app / 'Info.plist'
 info = plistlib.loads(p.read_bytes())
 info.update({
     'CFBundleDevelopmentRegion': 'es',
+    'CFBundleDisplayName': 'La Playita',
     'NSCameraUsageDescription': 'Tomar fotos de los productos de La Playita.',
     'NSPhotoLibraryUsageDescription': 'Elegir fotos para los productos de La Playita.',
     'NSPhotoLibraryAddUsageDescription': 'Guardar una foto de producto cuando lo solicites.',
@@ -35,8 +36,8 @@ if client:
 p.write_bytes(plistlib.dumps(info, sort_keys=False))
 project = ios / 'App.xcodeproj/project.pbxproj'
 s = project.read_text()
-version = os.environ.get('PLAYITA_IOS_VERSION', '1.0.0')
-build = os.environ.get('PLAYITA_IOS_BUILD', '5')
+version = os.environ.get('PLAYITA_IOS_VERSION', '1.0.1')
+build = os.environ.get('PLAYITA_IOS_BUILD', '6')
 if not re.fullmatch(r'\d+\.\d+\.\d+', version) or not re.fullmatch(r'[1-9]\d*', build):
     raise SystemExit('Invalid iOS version/build')
 s = re.sub(r'MARKETING_VERSION = [^;]+;', f'MARKETING_VERSION = {version};', s)

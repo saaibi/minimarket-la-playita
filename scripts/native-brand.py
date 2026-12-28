@@ -14,6 +14,13 @@ def tile(size,ratio=.84,transparent=False,round_icon=False):
     return image
 res=root/'apps/web/android/app/src/main/res'
 if res.exists():
+    labels=res/'values/strings.xml'
+    if labels.exists():
+        import re
+        text=labels.read_text()
+        for name in ['app_name','title_activity_main']:
+            text=re.sub(r'(<string name="'+name+r'">)[^<]*(</string>)',r'\g<1>La Playita\g<2>',text)
+        labels.write_text(text)
     for density,size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
         d=res/f'mipmap-{density}';d.mkdir(parents=True,exist_ok=True)
         tile(size).save(d/'ic_launcher.png');tile(size,round_icon=True).save(d/'ic_launcher_round.png')

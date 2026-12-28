@@ -2113,6 +2113,9 @@ label .MuiInputBase-root {
   line-height: 1;
 }
 .inventory-action-menu {
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   position: absolute;
   display: grid;
   gap: 8px;
@@ -2259,3 +2262,12 @@ label .MuiInputBase-root {
 .public-links a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
 .login-page > .public-links { margin-top: auto; padding-top: 16px; }
 .account-deletion { margin-top: 24px; }
+
+.inventory-action-menu button {
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 44px;
+  gap: 10px;
+}
+.inventory-action-menu svg { flex-shrink: 0; }
+.inventory-action-menu span { white-space: normal; }

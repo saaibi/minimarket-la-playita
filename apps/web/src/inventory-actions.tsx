@@ -1,6 +1,35 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "./material.js";
 type Position = { x: number; y: number };
+function ActionIcon({ name }: { name: "add" | "order" | "reset" | "close" }) {
+  const paths = {
+    add: "M12 5v14M5 12h14",
+    close: "m6 6 12 12M6 18 18 6",
+    order: "M9 5H5v16h14V5h-4M9 3h6v4H9zM8 12h8M8 16h6",
+    reset: "M4 10a8 8 0 1 1 1 8M4 4v6h6",
+  };
+  return (
+    <svg
+      aria-hidden="true"
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+const viewport = () => ({
+  width: window.visualViewport?.width ?? window.innerWidth,
+  height: window.visualViewport?.height ?? window.innerHeight,
+  left: window.visualViewport?.offsetLeft ?? 0,
+  top: window.visualViewport?.offsetTop ?? 0,
+});
 const key = "playita.inventory.actions.position";
 export function clampActionPosition(
   p: Position,
@@ -24,20 +53,25 @@ export function InventoryActions({
   onOrder: () => void;
   hidden: boolean;
 }) {
-  const [position, setPosition] = useState<Position>(() => {
-      let saved;
-      try {
-        saved = JSON.parse(window.localStorage.getItem(key) || "null");
-      } catch {}
-      return clampActionPosition(
-        saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)
-          ? saved
-          : { x: window.innerWidth - 76, y: window.innerHeight - 180 },
-        window.innerWidth,
-        window.innerHeight,
-      );
-    }),
-    [open, setOpen] = useState(false);
+  const [preferred, setPreferred] = useState<Position | null>(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(key) || "null");
+      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y))
+        return saved;
+    } catch {}
+    return null;
+  });
+  const [screen, setScreen] = useState(viewport);
+  const [open, setOpen] = useState(false);
+  const position = clampActionPosition(
+    preferred ?? { x: screen.width - 76, y: screen.height - 180 },
+    screen.width,
+    screen.height,
+  );
+  const menuWidth = Math.min(240, screen.width - 24);
+  const spaceAbove = Math.max(0, position.y - 24);
+  const spaceBelow = Math.max(0, screen.height - position.y - 80);
+  const above = spaceAbove >= spaceBelow;
   const root = useRef<HTMLDivElement>(null),
     drag = useRef<{
       id: number;
@@ -48,10 +82,7 @@ export function InventoryActions({
     } | null>(null),
     suppressClick = useRef(false);
   useEffect(() => {
-    const resize = () =>
-      setPosition((p) =>
-        clampActionPosition(p, window.innerWidth, window.innerHeight),
-      );
+    const resize = () => setScreen(viewport());
     const outside = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -59,19 +90,25 @@ export function InventoryActions({
       if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("resize", resize);
+    window.visualViewport?.addEventListener("resize", resize);
+    window.visualViewport?.addEventListener("scroll", resize);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     return () => {
       window.removeEventListener("resize", resize);
+      window.visualViewport?.removeEventListener("resize", resize);
+      window.visualViewport?.removeEventListener("scroll", resize);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape);
     };
   }, []);
   useEffect(() => {
     try {
-      window.localStorage.setItem(key, JSON.stringify(position));
+      if (preferred)
+        window.localStorage.setItem(key, JSON.stringify(preferred));
+      else window.localStorage.removeItem(key);
     } catch {}
-  }, [position]);
+  }, [preferred]);
   useEffect(() => {
     if (hidden) setOpen(false);
   }, [hidden]);
@@ -80,7 +117,7 @@ export function InventoryActions({
     <div
       ref={root}
       className="inventory-floating-actions"
-      style={{ left: position.x, top: position.y }}
+      style={{ left: position.x + screen.left, top: position.y + screen.top }}
     >
       {open && (
         <div
@@ -88,10 +125,14 @@ export function InventoryActions({
           role="group"
           aria-label="Opciones de inventario"
           style={{
-            ...(position.x + 220 > window.innerWidth - 12
-              ? { right: 0 }
-              : { left: 0 }),
-            ...(position.y > 260 ? { bottom: 68 } : { top: 68 }),
+            width: menuWidth,
+            left:
+              Math.max(
+                12,
+                Math.min(position.x, screen.width - menuWidth - 12),
+              ) - position.x,
+            maxHeight: above ? spaceAbove : spaceBelow,
+            ...(above ? { bottom: 68 } : { top: 68 }),
           }}
         >
           <Button
@@ -100,7 +141,8 @@ export function InventoryActions({
               onNew();
             }}
           >
-            Nuevo producto
+            <ActionIcon name="add" />
+            <span>Nuevo producto</span>
           </Button>
           <Button
             tone="secondary"
@@ -109,7 +151,19 @@ export function InventoryActions({
               onOrder();
             }}
           >
-            Preparar pedido
+            <ActionIcon name="order" />
+            <span>Preparar pedido</span>
+          </Button>
+          <Button
+            onClick={() => {
+              drag.current = null;
+              suppressClick.current = false;
+              setPreferred(null);
+              setOpen(false);
+            }}
+          >
+            <ActionIcon name="reset" />
+            <span>Restablecer posición</span>
           </Button>
         </div>
       )}
@@ -138,11 +192,11 @@ export function InventoryActions({
           if (Math.hypot(dx, dy) > 6) d.moved = true;
           if (d.moved) {
             setOpen(false);
-            setPosition(
+            setPreferred(
               clampActionPosition(
                 { x: d.start.x + dx, y: d.start.y + dy },
-                window.innerWidth,
-                window.innerHeight,
+                screen.width,
+                screen.height,
               ),
             );
           }
@@ -152,6 +206,12 @@ export function InventoryActions({
           if (d?.id !== e.pointerId) return;
           suppressClick.current = !!d?.moved;
           drag.current = null;
+        }}
+        onLostPointerCapture={() => {
+          if (drag.current) {
+            suppressClick.current = drag.current.moved;
+            drag.current = null;
+          }
         }}
         onPointerCancel={() => {
           drag.current = null;
@@ -165,7 +225,7 @@ export function InventoryActions({
           setOpen((o) => !o);
         }}
       >
-        <span aria-hidden="true">{open ? "×" : "+"}</span>
+        <ActionIcon name={open ? "close" : "add"} />
       </Button>
     </div>
   );

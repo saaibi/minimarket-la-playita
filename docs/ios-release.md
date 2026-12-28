@@ -91,3 +91,41 @@ Comprobación posterior: App Store Connect muestra 1.0.0 (4) Lista para enviar y
 ## Ajuste previo al envío: pie de Ajustes y login
 
 El propietario pidió mover Eliminar mi cuenta al final de Ajustes, enlaces de privacidad/soporte pequeños en verde principal y al pie, y reorganizar la cabecera del login. Cambios aplicados en la interfaz compartida: cabecera centrada y compacta con espacio seguro superior/inferior, enlaces finales con área táctil accesible. Compilación web aprobada; servidor local 5173 responde con el código nuevo. La revisión visual por navegador no pudo completarse por falta de conexión del navegador integrado y cambios de ventana en el control nativo. No desplegados aún en Render ni incluidos en 1.0.0 (4): preparar una nueva compilación antes del envío público, sin enviar la 4 como si incluyera estos ajustes.
+
+## Web de producción y compilación iOS 1.0.0 (5)
+
+Commit 33f9164b36e8d00c7821895d042fe0c79bf87c10 incluye cabecera compacta del login, espacio seguro de pantalla, enlaces pequeños en verde principal al pie y eliminación de cuenta después de todos los ajustes. Scripts iOS actualizados a 1.0.0 (5). Las 55 pruebas locales pasaron; CI 51210955440 aprobó build, tipos y pruebas locales/integración con PostgreSQL.
+
+Render dep-dclhj3nlot8c73f8kob0 confirmado live el 22 de diciembre de 2026, 19:46 Bogotá, en el mismo servicio y base existentes. Verificación HTTP: /health, /privacy y /support 200. /login sirve index-VPkV2VnK.js e index-CRpBLSBq.css, comprobados con el texto nuevo, enlaces al pie y color primario.
+
+Xcode archivó 1.0.0 (5), bundle co.laplayita.minimarket, Team Saaibi Florez, a las 19:42 Bogotá. Distribución App Store Connect, no Internal Only. Organizer confirma Uploaded a las 19:44. Se comprobó en el archivo el texto nuevo del login, estilos del pie y API de producción. Respaldo: outputs/ios/Minimarket-La-Playita-1.0.0-5.xcarchive.
+
+La consulta posterior a App Store Connect falló por cambios de ventana y timeout del control de Chrome; no se confirma todavía habilitación de la 5 en TestFlight ni selección en la ficha pública. No volver a cargar la misma compilación. La ficha conservaba seleccionada la 4 antes de este cambio; sustituirla por la 5 cuando termine de procesarse y completar exportación si Apple lo solicita. Capturas y verificaciones finales de la ficha siguen pendientes; no se envió a revisión pública.
+
+## Capturas y selección pública verificadas — 22 de diciembre de 2026
+
+Se copiaron las capturas proporcionadas por el propietario desde Devices a outputs/ios, sin modificar los originales. Se cargaron tres por plataforma: iPhone 19.47.27, 19.48.29, 19.48.33 (1320×2868) e iPad 19.52.51, 19.53.15, 19.53.20 (2064×2752). Login, catálogo y pedidos; se excluyeron las imágenes con correos de clientes, deudas y ventas reales. No incorporar esas imágenes sensibles al repositorio.
+
+La ficha pública conserva ahora la compilación 1.0.0 (5): selección y Guardar ejecutados y verificados. La validación Añadir a revisión no señaló problemas de capturas, precio ni compilación. Señaló derechos de contenido y dos declaraciones de China continental. Evaluación de seguridad muestra No guardado; declaración de servicios de IA guardada como No y reabierta para verificar persistencia. La app no ofrece servicios de generación IA ni mensajería E2E. Se mantuvieron los territorios autorizados, sin exclusiones nuevas.
+
+Pendiente confirmación del propietario sobre los derechos/permisos del logo, fotografías y demás contenidos antes de guardar la declaración de derechos de contenido. Pregunta enviada. No se ha enviado a revisión pública ni publicado. Verificar de nuevo la validación final y el estado público de Google antes del lanzamiento.
+
+## Enviada a revisión pública — 22 de diciembre de 2026, 20:22 Bogotá
+
+El propietario confirmó derechos y permisos del contenido y autorizó guardar la declaración y enviar la app. Se guardó en Información de la app: Sí, derechos necesarios sobre contenido de terceros. La validación Añadir a revisión aprobó la ficha y se ejecutó Enviar a revisión. Apple confirmó «1 artículo enviado». La pantalla de detalle muestra «Pendiente de revisión», versión pública 1.0, compilación 1.0.0 (5). ID de envío: 50df569b-f3e6-42e8-a8bc-35d93b324c93. No aprobada ni publicada todavía; publicación automática después de aprobación conservada.
+
+## Nombre público actualizado — 23 de diciembre de 2026
+
+A solicitud del propietario, Nombre en Información de la app cambió de «Minimarket La Playita» a «La Playita». Guardar ejecutado; tras recargar, el selector de Apps muestra «La Playita». La versión 1.0 continúa Pendiente de revisión; no se canceló ni sustituyó la compilación 5. El nombre del icono instalado en esa compilación sigue siendo el original; no se generó otro binario por este cambio de ficha.
+
+## Actualización de nombre instalado — 24 de diciembre de 2026
+
+Nombre La Playita aplicado en Capacitor, título web, CFBundleDisplayName de iOS y etiquetas Android. Scripts nativos mantienen las etiquetas en regeneraciones. iOS preparado como 1.0.1 (6); Android 1.0.1-debug (34). Compilación web y 55 pruebas locales aprobadas, sin cambio de base de datos. APK generada y verificada, misma firma SHA-256 que la anterior, package original y API de producción. Artefacto: outputs/android/La-Playita-1.0.1-debug.apk.
+
+Xcode archivó 1.0.1 (6) a las 21:09 Bogotá. Bundle co.laplayita.minimarket, nombre instalado La Playita; codesign verificado, entitlement Apple preservado. Copia en outputs/ios/La-Playita-1.0.1-6.xcarchive. Distribución App Store Connect iniciada, no Internal Only. Pendiente confirmar recepción y procesamiento de Apple; esta generación no sustituye automáticamente la versión pública 1.0.
+
+Xcode confirmó «App 1.0.1 (6) uploaded» y App Store Connect muestra la carga 1.0.1 (6) en Procesando. Recibida por Apple, sin envío automático a revisión pública.
+
+## Actualización 1.0.1 preparada para publicar — 24 de diciembre de 2026
+
+TestFlight confirmó 1.0.1 (6) Lista para enviar, ID 62945960-d885-40be-a769-c0b36f099e0a. Se creó la versión pública 1.0.1, conservando capturas y configuración heredadas. Texto promocional y descripción usan La Playita. Novedades: «Ahora la app aparece como La Playita debajo del icono en tu iPhone o iPad». Compilación 6 vinculada y ficha guardada. Añadir a revisión validó sin errores; estado Lista para revisión, borrador con 1.0.1 (6) y botón Enviar a revisión disponible. No se ejecutó el envío final: solicitud actual preparar/lista para publicar. Publicación automática tras aprobación conservada. Versión pública anterior continúa disponible.

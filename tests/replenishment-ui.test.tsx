@@ -219,6 +219,29 @@ test("Acciones flotantes: arrastrar no abre el menú y la posición se conserva"
       dom.window.localStorage.getItem("playita.inventory.actions.position")!,
     );
     assert.ok(stored.x >= 12 && stored.x < 400);
+    const originalHeight = dom.window.innerHeight;
+    Object.defineProperty(dom.window, "innerHeight", {
+      configurable: true,
+      value: 240,
+    });
+    fireEvent.resize(dom.window);
+    assert.equal(
+      dom.window.localStorage.getItem("playita.inventory.actions.position"),
+      JSON.stringify(stored),
+    );
+    assert.ok(
+      parseFloat((view.container.firstElementChild as HTMLElement).style.top) <=
+        76,
+    );
+    Object.defineProperty(dom.window, "innerHeight", {
+      configurable: true,
+      value: originalHeight,
+    });
+    fireEvent.resize(dom.window);
+    assert.equal(
+      (view.container.firstElementChild as HTMLElement).style.top,
+      stored.y + "px",
+    );
     cleanup();
     const again = render(
       <InventoryActions
@@ -236,6 +259,29 @@ test("Acciones flotantes: arrastrar no abre el menú y la posición se conserva"
     );
     fireEvent.click(again.getByRole("button", { name: "Nuevo producto" }));
     assert.equal(newProducts, 1);
+    fireEvent.click(
+      again.getByRole("button", { name: "Acciones de inventario" }),
+    );
+    const reset = again.getByRole("button", { name: "Restablecer posición" });
+    assert.ok(reset.querySelector("svg[aria-hidden='true']"));
+    assert.ok(
+      again
+        .getByRole("button", { name: "Preparar pedido" })
+        .querySelector("svg"),
+    );
+    fireEvent.click(reset);
+    assert.equal(
+      dom.window.localStorage.getItem("playita.inventory.actions.position"),
+      null,
+    );
+    assert.equal(
+      again.queryByRole("group", { name: "Opciones de inventario" }),
+      null,
+    );
+    assert.equal(
+      (again.container.firstElementChild as HTMLElement).style.left,
+      dom.window.innerWidth - 76 + "px",
+    );
   } finally {
     cleanup();
     dom.window.close();
