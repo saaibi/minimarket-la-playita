@@ -224,7 +224,7 @@ test("Acciones flotantes: arrastrar no abre el menú y la posición se conserva"
       configurable: true,
       value: 240,
     });
-    fireEvent.resize(dom.window);
+    fireEvent.resize(dom.window as unknown as Window);
     assert.equal(
       dom.window.localStorage.getItem("playita.inventory.actions.position"),
       JSON.stringify(stored),
@@ -237,7 +237,7 @@ test("Acciones flotantes: arrastrar no abre el menú y la posición se conserva"
       configurable: true,
       value: originalHeight,
     });
-    fireEvent.resize(dom.window);
+    fireEvent.resize(dom.window as unknown as Window);
     assert.equal(
       (view.container.firstElementChild as HTMLElement).style.top,
       stored.y + "px",
