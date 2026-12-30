@@ -19,7 +19,10 @@ function harness() {
       data: any;
     const headers: Record<string, any> = {};
     const req = {
-      path,
+      path: path.split("?")[0],
+      query: Object.fromEntries(
+        new URL(path, "https://shop.example").searchParams,
+      ),
       method: options.method || "GET",
       body: options.body,
       headers: { "x-playita-client": "native", ...options.headers },
@@ -266,5 +269,193 @@ test("demo works through the native session client, vault restore and authentica
   assert.equal((await second.request("/inventory")).ok, true);
   await second.logout();
   assert.equal(second.current, null);
+  assert.equal(h.productionCalls(), 0);
+});
+
+test("staff demo: complete inventory, accounts, checkout, global payments, orders, reports and role isolation", () => {
+  const h = harness();
+  const signIn = (email: string) =>
+    h.call("/auth/demo/login", {
+      method: "POST",
+      body: { ...demoCredentials, email },
+    }).data;
+  const admin = signIn("demo-admin@laplayita.example"),
+    seller = signIn("demo-vendedor@laplayita.example");
+  assert.equal(admin.actor.role, "admin");
+  assert.equal(seller.actor.role, "seller");
+  const headers = { authorization: "Bearer " + admin.accessToken };
+  const sellerHeaders = { authorization: "Bearer " + seller.accessToken };
+  const mutate = (
+    path: string,
+    body: any,
+    method = "POST",
+    key = randomUUID(),
+  ) =>
+    h.call(path, {
+      method,
+      body,
+      headers: { ...headers, "idempotency-key": key },
+    });
+  const initial = h.call("/inventory", { headers }).data;
+  const v = {
+    name: "Producto ficticio",
+    kind: "weight",
+    weightUnit: "kg",
+    priceCop: 2000,
+    costCop: 1000,
+    minimum: 1000,
+    visible: true,
+    initialStock: 5000,
+    presentations: [],
+    purchasePresentations: ["Kilo", "Bulto"],
+  };
+  const created = mutate("/inventory", v);
+  assert.equal(created.status, 201);
+  const id = created.data.id;
+  assert.equal(
+    mutate("/inventory/" + id + "/adjustments", {
+      delta: 1000,
+      version: 1,
+      reason: "Ingreso ficticio",
+    }).status,
+    200,
+  );
+  assert.equal(
+    h.call("/inventory", { headers }).data.find((p: any) => p.id === id).stock,
+    6000,
+  );
+  const old = h
+    .call("/inventory", { headers })
+    .data.find((p: any) => p.id === id);
+  assert.equal(
+    mutate("/inventory/" + id + "/adjustments", {
+      delta: -7000,
+      version: 2,
+      reason: "Prueba inválida",
+    }).status,
+    409,
+  );
+  assert.deepEqual(
+    h.call("/inventory", { headers }).data.find((p: any) => p.id === id),
+    old,
+  );
+  assert.equal(
+    h.call("/inventory", { headers: sellerHeaders }).data.length,
+    initial.length,
+  );
+  assert.equal(h.call("/auth/users", { headers: sellerHeaders }).status, 403);
+  assert.equal(
+    h.call("/inventory", { method: "POST", body: v, headers: sellerHeaders })
+      .status,
+    403,
+  );
+  const accounts = h.call("/credit/clients", { headers }).data;
+  const client = accounts.find((c: any) => c.creditEnabled);
+  assert.equal(client.balanceCop, 10000);
+  const egg = initial[1];
+  const lines = [
+    {
+      productId: egg.id,
+      presentationId: egg.presentations[0].id,
+      quantity: 1,
+      expectedPriceCop: 650,
+    },
+  ];
+  const sale = mutate("/credit/checkout", {
+    lines,
+    mode: "auto",
+    clientId: client.id,
+    cashReceived: 0,
+    expectedTotalCop: 650,
+    expectedBalanceCop: 10000,
+    expectedCreditEnabled: true,
+  });
+  assert.equal(sale.status, 201);
+  assert.equal(sale.data.creditClientId, client.id);
+  assert.equal(
+    h.call("/credit/clients/" + client.id, { headers }).data.balanceCop,
+    10650,
+  );
+  const key = randomUUID();
+  const payment = mutate(
+    "/credit/clients/" + client.id + "/payments",
+    { amountCop: 10300, expectedBalanceCop: 10650 },
+    "POST",
+    key,
+  );
+  assert.equal(payment.status, 200);
+  assert.equal(payment.data.allocations.length, 2);
+  assert.equal(payment.data.balanceCop, 350);
+  assert.deepEqual(
+    mutate(
+      "/credit/clients/" + client.id + "/payments",
+      { amountCop: 10300, expectedBalanceCop: 10650 },
+      "POST",
+      key,
+    ).data,
+    payment.data,
+  );
+  assert.equal(
+    h.call("/credit/clients/" + client.id, { headers }).data.balanceCop,
+    350,
+  );
+  assert.equal(
+    mutate("/credit/clients/" + client.id + "/payments", {
+      amountCop: 351,
+      expectedBalanceCop: 350,
+    }).status,
+    409,
+  );
+  const order = h
+    .call("/orders", { headers })
+    .data.find((o: any) => o.status === "confirmed");
+  for (const action of ["accept", "ready", "pay_cash", "deliver"])
+    assert.equal(
+      mutate("/orders/" + order.id + "/actions", { action }).status,
+      200,
+    );
+  const schedule = h.call("/settings", { headers }).data;
+  assert.equal(
+    mutate("/settings", { ...schedule, override: "closed" }, "PUT").status,
+    200,
+  );
+  assert.equal(h.call("/settings", { headers }).data.override, "closed");
+  assert.equal(
+    mutate("/settings", { ...schedule, override: "open" }, "PUT").status,
+    409,
+  );
+  const newAccount = h.call("/auth/users/assign-role", {
+    method: "POST",
+    headers,
+    body: {
+      email: "ficticio@demo.example",
+      role: "buyer",
+      creditEnabled: true,
+      openingBalance: { amountCop: 500, note: "Saldo de prueba" },
+    },
+  });
+  assert.equal(newAccount.status, 200);
+  assert.equal(
+    h
+      .call("/auth/customers", { headers })
+      .data.find((c: any) => c.email === "ficticio@demo.example").openingBalance
+      .amountCop,
+    500,
+  );
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+  }).format(new Date());
+  const report = h.call("/reports/business?from=" + day + "&to=" + day, {
+    headers,
+  });
+  assert.equal(report.status, 200);
+  assert.ok(report.data.salesCop >= 650);
+  assert.ok(h.call("/audit?page=1", { headers }).data.items.length > 0);
+  assert.equal(
+    h.call("/reports/business?from=" + day + "&to=" + day, {
+      headers: sellerHeaders,
+    }).status,
+    403,
+  );
   assert.equal(h.productionCalls(), 0);
 });

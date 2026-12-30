@@ -1,3 +1,4 @@
+import { DemoWorkspace } from "./demo-workspace.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
 import { parseCookie, stringifySetCookie } from "cookie";
@@ -7,6 +8,7 @@ import {
   baseQuantity,
   lineTotal,
   type Product,
+  type Role,
 } from "@playita/shared";
 
 // Public sample credentials, not a production user or an authentication bypass.
@@ -14,6 +16,11 @@ export const demoCredentials = {
   email: "demo@laplayita.example",
   password: "Playita-Demo-2026",
 };
+export const demoAccounts = [
+  { email: demoCredentials.email, role: "buyer" as Role },
+  { email: "demo-vendedor@laplayita.example", role: "seller" as Role },
+  { email: "demo-admin@laplayita.example", role: "admin" as Role },
+];
 const lifetime = 24 * 60 * 60 * 1000;
 const token = () => "demo_" + randomBytes(32).toString("base64url");
 const samples: Product[] = [
@@ -58,6 +65,8 @@ const samples: Product[] = [
 ];
 type DemoSession = {
   id: string;
+  role: Role;
+  workspace?: DemoWorkspace;
   access: string;
   refresh: string;
   csrf: string;
@@ -101,8 +110,11 @@ export function demoAccess(
     const body = {
       actor: {
         id: session.id,
-        role: "buyer",
-        label: "Comprador de demostración",
+        role: session.role,
+        label:
+          { buyer: "Comprador", seller: "Vendedor", admin: "Administrador" }[
+            session.role
+          ] + " de demostración",
         guest: false,
         demo: true,
       },
@@ -164,15 +176,14 @@ export function demoAccess(
       const limit = limits.get(ip) || { until: now + 900000, hits: 0 };
       if (!limits.has(ip) && limits.size >= 1000) return fail(429, "TRY_LATER");
       limits.set(ip, limit);
-      if (++limit.hits > 30 || sessions.size >= 1000)
+      if (++limit.hits > 30 || sessions.size >= 64)
         return fail(429, "TRY_LATER");
-      if (
-        req.body?.email !== demoCredentials.email ||
-        req.body?.password !== demoCredentials.password
-      )
+      const account = demoAccounts.find((a) => a.email === req.body?.email);
+      if (!account || req.body?.password !== demoCredentials.password)
         return fail(401, "INVALID_CREDENTIALS");
       const session: DemoSession = {
         id: randomUUID(),
+        role: account.role,
         access: token(),
         refresh: token(),
         csrf: token(),
@@ -181,6 +192,13 @@ export function demoAccess(
         orders: [],
         attempts: new Map(),
       };
+      session.workspace = new DemoWorkspace(
+        session.id,
+        session.role,
+        session.products,
+        session.orders,
+        clock,
+      );
       sessions.set(session.access, session);
       return respond(req, res, session);
     }
@@ -213,6 +231,7 @@ export function demoAccess(
       if (!native) cookies(res);
       return res.json({ ok: true });
     }
+    if (session.workspace?.handle(req, res)) return;
     if (req.method === "GET") {
       if (req.path === "/auth/account/options")
         return res.json({ apple: false, available: true });

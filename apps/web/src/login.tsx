@@ -66,9 +66,32 @@ export function Login() {
             }}
           >
             <p>
-              Prueba la tienda como comprador. Los productos y pedidos son
-              ficticios; no se realizan cobros ni entregas.
+              Prueba la tienda con el rol que elijas. Los productos y pedidos
+              son ficticios; no se realizan cobros ni entregas.
             </p>
+            <div
+              className="demo-role-options"
+              role="group"
+              aria-label="Rol de demostración"
+            >
+              {(
+                [
+                  ["demo@laplayita.example", "Comprador"],
+                  ["demo-vendedor@laplayita.example", "Vendedor"],
+                  ["demo-admin@laplayita.example", "Administrador"],
+                ] as const
+              ).map(([email, label]) => (
+                <Button
+                  key={email}
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={demoEmail === email}
+                  onClick={() => setDemoEmail(email)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
             <label>
               Usuario de demostración
               <Input

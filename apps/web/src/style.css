@@ -2271,3 +2271,6 @@ label .MuiInputBase-root {
 }
 .inventory-action-menu svg { flex-shrink: 0; }
 .inventory-action-menu span { white-space: normal; }
+
+.demo-role-options { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.demo-role-options [aria-pressed="true"] { background: #153e31; color: white; }
