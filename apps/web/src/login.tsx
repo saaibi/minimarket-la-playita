@@ -1,4 +1,4 @@
-import { Button } from "./material.js";
+import { Button, Input } from "./material.js";
 import React from "react";
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
@@ -11,7 +11,10 @@ import { Brand } from "./ui.js";
 export function Login() {
   const session = useSession(),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [demoOpen, setDemoOpen] = useState(false),
+    [demoEmail, setDemoEmail] = useState("demo@laplayita.example"),
+    [demoPassword, setDemoPassword] = useState("");
   if (session) return <Navigate to="/app" replace />;
   async function act(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -47,10 +50,51 @@ export function Login() {
           <GoogleLogin disabled={busy} onBusy={setBusy} />
           <AppleLogin disabled={busy} onBusy={setBusy} />
         </div>
-        <small>
-          Google solo se usa para identificarte. No solicitamos acceso a Gmail
-          ni a tus contactos.
-        </small>
+        <Button
+          disabled={busy}
+          onClick={() => setDemoOpen(!demoOpen)}
+          aria-expanded={demoOpen}
+        >
+          Acceso de demostración
+        </Button>
+        {demoOpen && (
+          <form
+            className="demo-login"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void act(() => auth.demo(demoEmail.trim(), demoPassword));
+            }}
+          >
+            <p>
+              Prueba la tienda como comprador. Los productos y pedidos son
+              ficticios; no se realizan cobros ni entregas.
+            </p>
+            <label>
+              Usuario de demostración
+              <Input
+                type="email"
+                autoComplete="off"
+                required
+                value={demoEmail}
+                onChange={(event) => setDemoEmail(event.target.value)}
+              />
+            </label>
+            <label>
+              Contraseña de demostración
+              <Input
+                type="password"
+                autoComplete="off"
+                required
+                value={demoPassword}
+                onChange={(event) => setDemoPassword(event.target.value)}
+              />
+            </label>
+            <small>Contraseña de prueba pública: Playita-Demo-2026</small>
+            <Button type="submit" disabled={busy}>
+              Entrar a la demostración
+            </Button>
+          </form>
+        )}
       </section>
       {error && (
         <p role="alert" className="status">

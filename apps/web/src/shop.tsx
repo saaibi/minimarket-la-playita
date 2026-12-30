@@ -900,6 +900,12 @@ export function Shop() {
           )}
         </div>
         <main>
+          {session.actor.demo && (
+            <p role="status" className="status">
+              Demostración · Datos ficticios. Los pedidos no generan cobros,
+              entregas ni cambios en el inventario de la tienda.
+            </p>
+          )}
           {pullRefresh.refreshing && (
             <LoadingMark label="Actualizando listado…" />
           )}

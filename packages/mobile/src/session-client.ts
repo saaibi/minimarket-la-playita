@@ -1,7 +1,13 @@
 import type { SecretVault } from "./vault.js";
 import type { Role, OrderDraft } from "@playita/shared";
 import type { Transport } from "./outbox.js";
-export type User = { id: string; role: Role; label: string; guest: boolean };
+export type User = {
+  id: string;
+  role: Role;
+  label: string;
+  guest: boolean;
+  demo?: boolean;
+};
 export type Session = {
   actor: User;
   accessExpiresAt: number;
@@ -74,6 +80,7 @@ export class SessionClient {
   private async raw(path: string, body?: unknown, access = false) {
     const interactive = [
       "/auth/login",
+      "/auth/demo/login",
       "/auth/guest",
       "/auth/google/challenge",
       "/auth/apple/challenge",
@@ -155,6 +162,14 @@ export class SessionClient {
       throw new SessionError(503, "LOGOUT_PENDING");
     const generation = ++this.generation;
     const data = await this.raw("/auth/login", { email, password });
+    return this.accept(data, generation);
+  }
+  async demo(email: string, password: string) {
+    await this.flushLogout();
+    if (this.config.mode === "web" && this.config.intent?.get())
+      throw new SessionError(503, "LOGOUT_PENDING");
+    const generation = ++this.generation;
+    const data = await this.raw("/auth/demo/login", { email, password });
     return this.accept(data, generation);
   }
   async appleOptions(): Promise<{

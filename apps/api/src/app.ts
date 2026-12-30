@@ -1,6 +1,7 @@
 import type { AppleRevoker } from "./apple-revoke.js";
 import { publicPages, type PublicContact } from "./public-pages.js";
 import { webFrontend } from "./web-frontend.js";
+import { demoAccess } from "./demo.js";
 import { businessReport, reportRange } from "./analytics.js";
 import { PushService, type PushSender } from "./push.js";
 import "reflect-metadata";
@@ -705,6 +706,7 @@ export async function createApp(config: {
   app.use(publicPages(config.publicContact));
   if (config.webDirectory) app.use(webFrontend(config.webDirectory));
   app.use(json({ limit: "512kb" }));
+  app.use(demoAccess(origins, !!config.production));
   const auth = new AuthService(
     pool,
     origins,
