@@ -459,3 +459,16 @@ test("staff demo: complete inventory, accounts, checkout, global payments, order
   );
   assert.equal(h.productionCalls(), 0);
 });
+
+test("buyer demo exposes only its own fictional opening credit profile", () => {
+  const h = harness(),
+    a = h.login().data;
+  const headers = { authorization: "Bearer " + a.accessToken };
+  const profile = h.call("/credit/me", { headers });
+  assert.equal(profile.status, 200);
+  assert.equal(profile.data.id, a.actor.id);
+  assert.equal(profile.data.creditEnabled, true);
+  assert.equal(profile.data.opening.balanceCop, 10000);
+  assert.equal(h.call("/credit/clients", { headers }).status, 403);
+  assert.equal(h.productionCalls(), 0);
+});

@@ -72,7 +72,18 @@ export class DemoWorkspace {
         name: `${role}@demo.laplayita.example`,
         role,
         active: true,
-        creditEnabled: false,
+        creditEnabled: role === "buyer",
+        ...(role === "buyer"
+          ? {
+              openingBalance: {
+                id: randomUUID(),
+                amountCop: 10000,
+                note: "Saldo ficticio de demostración",
+              },
+              openingPaid: 0,
+              openingPayments: [],
+            }
+          : {}),
       },
       {
         id: randomUUID(),
@@ -385,7 +396,11 @@ export class DemoWorkspace {
     this.audit("credit.opening", c.id, null, v);
   }
   handle(req: Request, res: Response): Response | undefined {
-    if (this.role === "buyer") return;
+    if (this.role === "buyer") {
+      if (req.method === "GET" && req.path === "/credit/me")
+        return res.json(this.detail(this.owner));
+      return;
+    }
     const path = req.path,
       body = req.body || {},
       method = req.method;
