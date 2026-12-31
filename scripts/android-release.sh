@@ -2,7 +2,7 @@
 # Build a Google Play bundle. Private upload credentials never enter Git or argv.
 set -eu
 cd "$(dirname "$0")/.."
-export ANDROID_HOME="$PWD/.runtime/android-sdk"
+export ANDROID_HOME="${ANDROID_HOME:-$PWD/.runtime/android-sdk}"
 export ANDROID_USER_HOME="$PWD/.runtime/android-user"
 export GRADLE_USER_HOME="$PWD/.runtime/gradle"
 export VITE_API_URL="${VITE_API_URL:-https://playita-api.onrender.com}"
@@ -16,6 +16,9 @@ fi
 npm run build -w @playita/shared
 npm run build -w @playita/mobile
 npm run build -w @playita/web
+if [ ! -d apps/web/android ]; then
+  npm run cap:android -w @playita/web
+fi
 npm run cap:sync -w @playita/web -- android
 .runtime/brand-venv/bin/python scripts/native-brand.py
 python3 scripts/native-google.py
@@ -53,4 +56,4 @@ gradle.beforeProject { app ->
     }
 }
 GRADLE
-apps/web/android/gradlew -p apps/web/android -I "$PWD/.runtime/android-upload.init.gradle" bundleRelease --no-daemon --no-watch-fs --console=plain
+apps/web/android/gradlew -p apps/web/android -I "$PWD/.runtime/android-upload.init.gradle" bundleRelease assembleRelease --no-daemon --no-watch-fs --console=plain

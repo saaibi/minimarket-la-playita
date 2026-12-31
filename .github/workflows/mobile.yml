@@ -1,0 +1,151 @@
+name: Compilaciones móviles
+on:
+  workflow_run:
+    workflows: [verify]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Plataforma
+        type: choice
+        options: [both, android, ios]
+        default: both
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playita-mobile
+  cancel-in-progress: false
+jobs:
+  revision:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.version.outputs.sha }}
+      code: ${{ steps.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar revisión y numeración
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&status=success" --jq '.workflow_runs | length' > /tmp/verify-count
+          test "$(cat /tmp/verify-count)" -gt 0
+          code=$((100 + $(git rev-list --count --first-parent HEAD)))
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+  android:
+    needs: revision
+    if: vars.ANDROID_AUTOMATION_ENABLED == 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform != 'ios')
+    runs-on: ubuntu-24.04
+    environment: playita-release
+    timeout-minutes: 40
+    env:
+      PLAYITA_ANDROID_VERSION_NAME: '1.0.5'
+      PLAYITA_ANDROID_VERSION_CODE: ${{ needs.revision.outputs.code }}
+      PLAYITA_UPLOAD_SIGNING_PROPERTIES: ${{ github.workspace }}/.runtime/private/android-upload/signing.properties
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.revision.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Preparar firma y Firebase
+        env:
+          ANDROID_UPLOAD_KEY: ${{ secrets.ANDROID_UPLOAD_KEY }}
+          ANDROID_SIGNING_PROPERTIES: ${{ secrets.ANDROID_SIGNING_PROPERTIES }}
+          ANDROID_GOOGLE_SERVICES: ${{ secrets.ANDROID_GOOGLE_SERVICES }}
+        run: |
+          umask 077
+          mkdir -p .runtime/private/android-upload .runtime/firebase
+          python3 - <<'PYTHON'
+          import os,base64,pathlib,re
+          def secret(name):
+              value=os.environ[name]
+              if not value: raise SystemExit('Missing secret: '+name)
+              return base64.b64decode(value,validate=True)
+          folder=pathlib.Path('.runtime/private/android-upload')
+          (folder/'upload.p12').write_bytes(secret('ANDROID_UPLOAD_KEY'))
+          props=secret('ANDROID_SIGNING_PROPERTIES').decode()
+          props=re.sub(r'^storeFile=.*$', 'storeFile='+str((folder/'upload.p12').resolve()),props,flags=re.M)
+          (folder/'signing.properties').write_text(props)
+          pathlib.Path('.runtime/firebase/google-services.json').write_bytes(secret('ANDROID_GOOGLE_SERVICES'))
+          PYTHON
+      - name: Compilar APK y AAB firmados
+        run: |
+          python3 -m venv .runtime/brand-venv
+          .runtime/brand-venv/bin/pip install Pillow==12.1.0
+          curl --fail --silent --show-error --max-time 120 https://playita-api.onrender.com/app/assets/tienda.jpg -o apps/web/public/assets/tienda.jpg
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          env -u ANDROID_SDK_ROOT sh scripts/android-release.sh
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify apps/web/android/app/build/outputs/apk/release/app-release.apk
+          jarsigner -verify apps/web/android/app/build/outputs/bundle/release/app-release.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Playita-Android-${{ needs.revision.outputs.code }}
+          path: |
+            apps/web/android/app/build/outputs/apk/release/*.apk
+            apps/web/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 14
+      - name: Eliminar credenciales temporales
+        if: always()
+        run: rm -rf .runtime/private/android-upload .runtime/firebase apps/web/android/app/google-services.json
+  ios:
+    needs: revision
+    if: vars.IOS_AUTOMATION_ENABLED == 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform != 'android')
+    runs-on: macos-26
+    environment: playita-release
+    timeout-minutes: 60
+    env:
+      PLAYITA_IOS_VERSION: '1.0.2'
+      PLAYITA_IOS_BUILD: ${{ needs.revision.outputs.code }}
+      PLAYITA_APPLE_TEAM_ID: FJD6DR78JV
+      PLAYITA_GOOGLE_IOS_CLIENT_ID: 225228427358-rtall3lof8mtvpajflokt7v5na6hpjsg.apps.googleusercontent.com
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.revision.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Preparar proyecto nativo
+        run: |
+          python3 -m venv .runtime/brand-venv
+          .runtime/brand-venv/bin/pip install Pillow==12.1.0
+          curl --fail --silent --show-error --max-time 120 https://playita-api.onrender.com/app/assets/tienda.jpg -o apps/web/public/assets/tienda.jpg
+          sh scripts/ios-prepare.sh
+      - name: Archivar y exportar IPA firmado
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROFILE: ${{ secrets.APPLE_PROFILE }}
+        run: bash scripts/ci/ios-sign.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Playita-iPhone-${{ needs.revision.outputs.code }}
+          path: ${{ runner.temp }}/export/*.ipa
+          if-no-files-found: error
+          retention-days: 14

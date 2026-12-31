@@ -1,0 +1,50 @@
+name: Desplegar Render
+on:
+  workflow_run:
+    workflows: [verify]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: playita-render
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      vars.RENDER_AUTOMATION_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: playita-release
+    timeout-minutes: 5
+    steps:
+      - name: Desplegar exactamente el commit verificado
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$current" != "$VERIFIED_SHA" ]; then
+            echo 'Se omite una revisión antigua; main ya avanzó.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 - <<'PYTHON'
+          import os,urllib.parse,urllib.request,json
+          url=urllib.parse.urlsplit(os.environ['RENDER_DEPLOY_HOOK_URL'])
+          if url.scheme!='https' or url.hostname!='api.render.com' or url.path!='/deploy/srv-dbp4vj0m7kps739ritb0':
+              raise SystemExit('Missing or unexpected Render deploy hook')
+          query=urllib.parse.parse_qs(url.query)
+          if not query.get('key'): raise SystemExit('Missing deploy hook key')
+          query['ref']=[os.environ['VERIFIED_SHA']]
+          target=urllib.parse.urlunsplit(url._replace(query=urllib.parse.urlencode(query,doseq=True)))
+          try:
+              with urllib.request.urlopen(urllib.request.Request(target,method='POST'),timeout=60) as response:
+                  status=response.status
+          except Exception:
+              raise SystemExit('Render rejected the deploy request; check the service dashboard (secret URL omitted).') from None
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
+              summary.write(f'Render aceptó el despliegue de `{os.environ["VERIFIED_SHA"]}` (HTTP {status}). Comprobar estado live en Render antes de darlo por publicado.\n')
+          PYTHON
