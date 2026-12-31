@@ -40,6 +40,7 @@ jobs:
           node scripts/ci/version.mjs
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
   android:
+    name: Compilar Android (APK y AAB)
     needs: revision
     if: vars.ANDROID_AUTOMATION_ENABLED == 'true'
     runs-on: ubuntu-24.04
@@ -105,6 +106,7 @@ jobs:
         if: always()
         run: rm -rf .runtime/private/android-upload .runtime/firebase apps/web/android/app/google-services.json
   ios:
+    name: Compilar iPhone (IPA)
     needs: revision
     if: vars.IOS_AUTOMATION_ENABLED == 'true'
     runs-on: macos-26
@@ -152,6 +154,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   ios-production:
+    name: Publicar iPhone (revisión App Store)
     needs: [revision, ios]
     if: vars.IOS_PRODUCTION_AUTOMATION_ENABLED == 'true'
     runs-on: macos-26
@@ -160,9 +163,6 @@ jobs:
     env:
       VERSION: ${{ needs.revision.outputs.version }}
       BUILD_CODE: ${{ needs.revision.outputs.code }}
-      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-      APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
-      APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -176,9 +176,17 @@ jobs:
           name: La-Playita-iPhone-${{ needs.revision.outputs.code }}
           path: ${{ runner.temp }}/ipa
       - name: Comprobar si el IPA ya se cargó
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
         id: apple-existing
         run: node scripts/ci/apple-production.mjs check >> "$GITHUB_OUTPUT"
       - name: Subir IPA a App Store Connect
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
         if: steps.apple-existing.outputs.exists != 'true'
         run: |
           set -euo pipefail
@@ -191,8 +199,13 @@ jobs:
           unset APPLE_API_KEY
           xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/ipa/App.ipa" --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID"
       - name: Enviar actualización a revisión para producción
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
         run: node scripts/ci/apple-production.mjs submit
   android-production:
+    name: Publicar Android (requiere acceso a producción)
     needs: [revision, android]
     if: vars.ANDROID_PRODUCTION_AUTOMATION_ENABLED == 'true'
     runs-on: ubuntu-24.04

@@ -1,7 +1,7 @@
 import {pathToFileURL} from 'node:url';
 import {apple,appId,bundle,ref,required,report,wait,validateRelease} from './stores.mjs';
-const editable=new Set(['PREPARE_FOR_SUBMISSION','DEVELOPER_REJECTED','REJECTED']);
-const pending=new Set(['WAITING_FOR_REVIEW','IN_REVIEW','PENDING_DEVELOPER_RELEASE','PROCESSING_FOR_DISTRIBUTION','PENDING_APPLE_RELEASE','READY_FOR_REVIEW']);
+const editable=new Set(['PREPARE_FOR_SUBMISSION','DEVELOPER_REJECTED','REJECTED','READY_FOR_REVIEW']);
+const pending=new Set(['WAITING_FOR_REVIEW','IN_REVIEW','PENDING_DEVELOPER_RELEASE','PROCESSING_FOR_DISTRIBUTION','PENDING_APPLE_RELEASE']);
 const published=new Set(['READY_FOR_SALE','READY_FOR_DISTRIBUTION']);
 export async function existingBuild({version,code,api=apple}){
   validateRelease(version,Number(code));
@@ -28,7 +28,7 @@ export async function submitApple({version,code,api=apple,pause=wait,attempts=45
     if(linked?.id!==build.id)throw Error('Ya hay otra compilación publicada o enviada en esta versión; se conserva');
     publishReport('La Playita '+version+' ya está publicada o enviada a revisión ('+current.attributes.appStoreState+').');return current;
   }
-  if(versions.some(v=>v.id!==current?.id&&pending.has(v.attributes.appStoreState)))throw Error('Hay otra versión de iPhone en revisión o pendiente de publicación; no se sustituye');
+  if(versions.some(v=>v.id!==current?.id&&(pending.has(v.attributes.appStoreState)||v.attributes.appStoreState==='READY_FOR_REVIEW')))throw Error('Hay otra versión de iPhone en revisión o pendiente de publicación; no se sustituye');
   if(current&&!editable.has(current.attributes.appStoreState))throw Error('La ficha no está en un estado editable');
   if(build.attributes.usesNonExemptEncryption!==false){
     const declaration=await api('builds/'+build.id+'/appEncryptionDeclaration');

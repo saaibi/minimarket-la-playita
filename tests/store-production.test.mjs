@@ -78,3 +78,15 @@ test('Google producción: un cambio de países descarta la edición sin publicar
   assert.ok(writes.some(w=>w.method==='DELETE'));
   assert.ok(!writes.some(w=>w.url.endsWith(':commit')));
 });
+
+test('Apple producción: un borrador listo para revisión aún debe enviarse',async()=>{
+  const fixture=appleFixture({
+    'apps/6850850413/appStoreVersions?filter[platform]=IOS&limit=200':[{...version,attributes:{...version.attributes,appStoreState:'READY_FOR_REVIEW'}}],
+    'appStoreVersions/version/build':build,
+    'apps/6850850413/reviewSubmissions?filter[platform]=IOS':[{id:'review',attributes:{state:'READY_FOR_REVIEW'}}],
+    'reviewSubmissions/review/items?include=appStoreVersion':[{relationships:{appStoreVersion:{data:{id:'version'}}}}],
+  });
+  await submitApple({...input,api:fixture.api});
+  assert.ok(fixture.writes.some(w=>w.path==='reviewSubmissions/review'&&w.data.attributes.submitted===true));
+  assert.ok(!fixture.writes.some(w=>w.path==='reviewSubmissionItems'));
+});
