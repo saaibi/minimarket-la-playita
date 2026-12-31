@@ -50,14 +50,15 @@ def capture(name):
 adb("shell", "wm", "size", "1080x1920")
 adb("shell", "wm", "density", "400")
 adb("shell", "settings", "put", "system", "font_scale", "1.0")
-adb("shell", "cmd", "statusbar", "clock", "09:41") if False else None
 adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
 node = wait_node(lambda n: "Continuar como invitado" in label(n))
 capture("01-login-android.png")
 coords = [int(v) for v in re.findall(r"\d+", node.get("bounds", ""))]
 assert len(coords) == 4
 adb("shell", "input", "tap", str((coords[0] + coords[2]) // 2), str((coords[1] + coords[3]) // 2))
-wait_node(lambda n: "Buscar producto" in label(n) or "Buscar productos" in label(n))
+wait_node(lambda n: "Ver canasta" in label(n) or "Buscar producto" in label(n) or "Buscar productos" in label(n))
+# Show the actual product grid rather than the introductory store photograph.
+adb("shell", "input", "swipe", "540", "1650", "540", "450", "650")
 wait_node(lambda n: "Agregar" in label(n), seconds=150)
 time.sleep(6)
 tree = hierarchy()
