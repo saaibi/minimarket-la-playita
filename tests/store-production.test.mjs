@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {releaseVersion} from '../scripts/ci/version.mjs';
-import {existingBuild,submitApple} from '../scripts/ci/apple-production.mjs';
+import {existingBuild,submitApple,publicationPlan} from '../scripts/ci/apple-production.mjs';
 import {productionAction,publishProduction} from '../scripts/ci/play-production.mjs';
 
 const app={id:'6850850413'};
@@ -9,7 +9,7 @@ const build={id:'build',attributes:{processingState:'VALID',usesNonExemptEncrypt
 const version={id:'version',attributes:{versionString:'1.0.6',appStoreState:'PREPARE_FOR_SUBMISSION'}};
 const input={version:'1.0.6',code:199,pause:async()=>{},attempts:1,publishReport:()=>{}};
 function appleFixture(overrides={}){
-  const writes=[];
+  const writes=[],reads=[];
   const values={
     'apps?filter[bundleId]=co.laplayita.minimarket':[app],
     'builds?filter[app]=6850850413&filter[version]=199&filter[preReleaseVersion.version]=1.0.6':[build],
@@ -21,9 +21,9 @@ function appleFixture(overrides={}){
     'apps/6850850413/reviewSubmissions?filter[platform]=IOS':[],
     ...overrides,
   };
-  return {writes,api:async(path,method='GET',data)=>{
+  return {writes,reads,api:async(path,method='GET',data)=>{
     if(method!=='GET'){writes.push({path,method,data});return path==='reviewSubmissions'?{id:'review'}:path==='appStoreVersions'?version:null;}
-    assert.ok(path in values,'Unexpected Apple read: '+path);return values[path];
+    reads.push(path);assert.ok(path in values,'Unexpected Apple read: '+path);return values[path];
   }};
 }
 test('Publicaciones: versión estable por commit y mayor que las compilaciones existentes',()=>{
@@ -35,9 +35,12 @@ test('Apple producción: rechaza otra app antes de escribir o cargar su build',a
   const fixture=appleFixture({'apps?filter[bundleId]=co.laplayita.minimarket':[{id:'another-app'}]});
   await assert.rejects(existingBuild({...input,api:fixture.api}),/no corresponde/);assert.equal(fixture.writes.length,0);
 });
-test('Apple producción: no sustituye otra versión en revisión',async()=>{
+test('Apple producción: aplaza sin fallar ni esperar el procesamiento cuando otra versión está en revisión',async()=>{
   const fixture=appleFixture({'apps/6850850413/appStoreVersions?filter[platform]=IOS&limit=200':[version,{id:'pending',attributes:{versionString:'1.0.5',appStoreState:'IN_REVIEW'}}]});
-  await assert.rejects(submitApple({...input,api:fixture.api}),/otra versión/);assert.equal(fixture.writes.length,0);
+  const result=await submitApple({...input,api:fixture.api});
+  assert.deepEqual(result,{status:'deferred',blockedBy:'1.0.5',state:'IN_REVIEW'});
+  assert.equal(fixture.writes.length,0);
+  assert.ok(!fixture.reads.some(path=>path.startsWith('builds?')));
 });
 test('Apple producción: reintento de una versión ya enviada no duplica el envío',async()=>{
   const fixture=appleFixture({'apps/6850850413/appStoreVersions?filter[platform]=IOS&limit=200':[{...version,attributes:{...version.attributes,appStoreState:'WAITING_FOR_REVIEW'}}],'appStoreVersions/version/build':build});
@@ -89,4 +92,30 @@ test('Apple producción: un borrador listo para revisión aún debe enviarse',as
   await submitApple({...input,api:fixture.api});
   assert.ok(fixture.writes.some(w=>w.path==='reviewSubmissions/review'&&w.data.attributes.submitted===true));
   assert.ok(!fixture.writes.some(w=>w.path==='reviewSubmissionItems'));
+});
+
+test('Apple producción: aplaza todos los estados ocupados y deja publicar tras quedar libre',async()=>{
+  for(const state of ['WAITING_FOR_REVIEW','IN_REVIEW','PENDING_DEVELOPER_RELEASE','PROCESSING_FOR_DISTRIBUTION','PENDING_APPLE_RELEASE','READY_FOR_REVIEW']){
+    const fixture=appleFixture({'apps/6850850413/appStoreVersions?filter[platform]=IOS&limit=200':[version,{id:'other',attributes:{versionString:'1.0.5',appStoreState:state}}]});
+    const plan=await publicationPlan({...input,api:fixture.api});
+    assert.equal(plan.deferred,true,state);assert.equal(fixture.writes.length,0);
+  }
+  const fixture=appleFixture({'apps/6850850413/appStoreVersions?filter[platform]=IOS&limit=200':[version,{id:'other',attributes:{versionString:'1.0.5',appStoreState:'READY_FOR_SALE'}}]});
+  assert.equal((await publicationPlan({...input,api:fixture.api})).deferred,false);
+  await submitApple({...input,api:fixture.api});
+  assert.ok(fixture.writes.some(w=>w.path==='reviewSubmissions/review'&&w.data.attributes.submitted));
+});
+test('Apple producción: vuelve a comprobar la revisión después del procesamiento',async()=>{
+  const fixture=appleFixture();let lookups=0;
+  const api=async(path,method='GET',data)=>{
+    if(path==='apps/6850850413/appStoreVersions?filter[platform]=IOS&limit=200'&&++lookups===2)return [version,{id:'other',attributes:{versionString:'1.0.5',appStoreState:'WAITING_FOR_REVIEW'}}];
+    return fixture.api(path,method,data);
+  };
+  const result=await submitApple({...input,api});
+  assert.equal(result.status,'deferred');assert.equal(fixture.writes.length,0);
+});
+test('Apple producción: un fallo de autenticación sigue siendo un error real',async()=>{
+  const api=async()=>{throw Error('Unauthorized');};
+  await assert.rejects(publicationPlan({...input,api}),/Unauthorized/);
+  await assert.rejects(submitApple({...input,api}),/Unauthorized/);
 });

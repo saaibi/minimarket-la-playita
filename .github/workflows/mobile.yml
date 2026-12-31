@@ -171,23 +171,24 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
-        with:
-          name: La-Playita-iPhone-${{ needs.revision.outputs.code }}
-          path: ${{ runner.temp }}/ipa
-      - name: Comprobar si el IPA ya se cargó
+      - name: Revisar disponibilidad para publicar
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
           APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
         id: apple-existing
-        run: node scripts/ci/apple-production.mjs check >> "$GITHUB_OUTPUT"
+        run: node scripts/ci/apple-production.mjs check
+      - uses: actions/download-artifact@v4
+        if: steps.apple-existing.outputs.deferred != 'true'
+        with:
+          name: La-Playita-iPhone-${{ needs.revision.outputs.code }}
+          path: ${{ runner.temp }}/ipa
       - name: Subir IPA a App Store Connect
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
           APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
-        if: steps.apple-existing.outputs.exists != 'true'
+        if: steps.apple-existing.outputs.deferred != 'true' && steps.apple-existing.outputs.exists != 'true'
         run: |
           set -euo pipefail
           umask 077
@@ -199,6 +200,7 @@ jobs:
           unset APPLE_API_KEY
           xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/ipa/App.ipa" --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID"
       - name: Enviar actualización a revisión para producción
+        if: steps.apple-existing.outputs.deferred != 'true'
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}

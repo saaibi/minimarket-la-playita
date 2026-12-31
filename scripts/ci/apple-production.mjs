@@ -1,4 +1,5 @@
 import {pathToFileURL} from 'node:url';
+import {appendFileSync} from 'node:fs';
 import {apple,appId,bundle,ref,required,report,wait,validateRelease} from './stores.mjs';
 const editable=new Set(['PREPARE_FOR_SUBMISSION','DEVELOPER_REJECTED','REJECTED','READY_FOR_REVIEW']);
 const pending=new Set(['WAITING_FOR_REVIEW','IN_REVIEW','PENDING_DEVELOPER_RELEASE','PROCESSING_FOR_DISTRIBUTION','PENDING_APPLE_RELEASE']);
@@ -12,8 +13,24 @@ export async function existingBuild({version,code,api=apple}){
   if(build&&['INVALID','FAILED'].includes(build.attributes.processingState))throw Error('Apple rechazó el procesamiento de esta compilación; se necesita una entrega nueva');
   return build;
 }
+export async function publicationPlan({version,code,api=apple}){
+  validateRelease(version,Number(code));
+  const [app]=await api('apps?filter[bundleId]='+bundle);
+  if(app?.id!==appId)throw Error('La credencial no corresponde a La Playita');
+  const versions=await api('apps/'+appId+'/appStoreVersions?filter[platform]=IOS&limit=200');
+  const current=versions.find(v=>v.attributes.versionString===version);
+  const blocker=versions.find(v=>v.id!==current?.id&&(pending.has(v.attributes.appStoreState)||v.attributes.appStoreState==='READY_FOR_REVIEW'));
+  return {versions,current,blocker,deferred:!!blocker};
+}
+function deferredResult(plan,version,publishReport){
+  const blockedBy=plan.blocker.attributes.versionString,state=plan.blocker.attributes.appStoreState;
+  publishReport('Publicación iPhone '+version+' aplazada: '+blockedBy+' está en '+state+'. Se conserva la revisión activa y el IPA generado. Cuando esa versión termine su revisión y publicación, ejecutar Run workflow en Compilaciones móviles para enviar la última compilación.');
+  return {status:'deferred',blockedBy,state};
+}
 export async function submitApple({version,code,api=apple,pause=wait,attempts=45,notes='Mejoras de estabilidad y actualización de La Playita.',publishReport=report}){
   validateRelease(version,Number(code));
+  let plan=await publicationPlan({version,code,api});
+  if(plan.deferred)return deferredResult(plan,version,publishReport);
   let build;
   for(let n=0;n<attempts;n++){
     build=await existingBuild({version,code,api});
@@ -21,14 +38,15 @@ export async function submitApple({version,code,api=apple,pause=wait,attempts=45
     await pause(40);
   }
   if(build?.attributes.processingState!=='VALID')throw Error('Apple sigue procesando el IPA. Reintentar conserva la misma compilación');
-  const versions=await api('apps/'+appId+'/appStoreVersions?filter[platform]=IOS&limit=200');
-  let current=versions.find(v=>v.attributes.versionString===version);
+  // Refresh after processing: a human may have submitted another version meanwhile.
+  plan=await publicationPlan({version,code,api});
+  if(plan.deferred)return deferredResult(plan,version,publishReport);
+  let {current}=plan;
   if(current&&(published.has(current.attributes.appStoreState)||pending.has(current.attributes.appStoreState))){
     const linked=await api('appStoreVersions/'+current.id+'/build');
     if(linked?.id!==build.id)throw Error('Ya hay otra compilación publicada o enviada en esta versión; se conserva');
     publishReport('La Playita '+version+' ya está publicada o enviada a revisión ('+current.attributes.appStoreState+').');return current;
   }
-  if(versions.some(v=>v.id!==current?.id&&(pending.has(v.attributes.appStoreState)||v.attributes.appStoreState==='READY_FOR_REVIEW')))throw Error('Hay otra versión de iPhone en revisión o pendiente de publicación; no se sustituye');
   if(current&&!editable.has(current.attributes.appStoreState))throw Error('La ficha no está en un estado editable');
   if(build.attributes.usesNonExemptEncryption!==false){
     const declaration=await api('builds/'+build.id+'/appEncryptionDeclaration');
@@ -59,7 +77,14 @@ export async function submitApple({version,code,api=apple,pause=wait,attempts=45
 }
 if(import.meta.url===pathToFileURL(process.argv[1]||'').href){
   const input={version:required('VERSION'),code:required('BUILD_CODE')};
-  if(process.argv[2]==='check'){console.log('exists='+Boolean(await existingBuild(input)));}
+  if(process.argv[2]==='check'){
+    const plan=await publicationPlan(input);
+    const exists=plan.deferred?false:Boolean(await existingBuild(input));
+    if(plan.deferred)deferredResult(plan,input.version,report);
+    const outputs=`deferred=${plan.deferred}\nexists=${exists}\n`;
+    if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,outputs);
+    else console.log(outputs.trim());
+  }
   else if(process.argv[2]==='submit')await submitApple(input);
   else throw Error('Usar check o submit');
 }

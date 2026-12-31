@@ -54,9 +54,17 @@ No se altera la implementación de cifrado ni se omite una declaración pendient
 Después prepara la nueva versión con los metadatos heredados, comprueba las
 capturas y envía la revisión. No modifica países, privacidad ni acuerdos.
 
-Los reintentos detectan builds ya cargados y envíos existentes. Si otra versión está
-en revisión, otra compilación está asociada a la ficha o existe un borrador con otros
-elementos, el flujo se detiene para conservarlos. Google también conserva entregas
+Los reintentos detectan builds ya cargados y envíos existentes. Antes de descargar y
+subir el IPA, el job consulta si otra versión está en revisión o pendiente de publicar.
+En ese caso termina correctamente con un aviso de **publicación aplazada**, omite la
+subida y el envío, y conserva los artefactos. Esto no indica que la versión nueva se
+haya publicado ni crea una cola automática. Cuando la versión anterior esté publicada,
+ejecutar **Run workflow** en Compilaciones móviles (o hacer el siguiente push a main)
+para enviar la última compilación. No se retira ni reinicia la revisión existente.
+El script vuelve a comprobar el estado después del procesamiento por si alguien
+presentó otra versión mientras tanto. Los errores de autenticación, firma y metadatos
+siguen siendo fallos reales. Si otra compilación está asociada a la ficha o existe
+un borrador con otros elementos, el flujo se detiene para conservarlos. Google también conserva entregas
 activas y países. Su automatización solo actualiza una producción ya existente;
 la primera publicación y el acceso inicial se completan en Play Console.
 
