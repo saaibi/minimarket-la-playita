@@ -29,7 +29,7 @@ jobs:
           VITE_API_URL: https://playita-api.onrender.com
           PLAYITA_ANDROID_VERSION_NAME: 1.0.4
           PLAYITA_ANDROID_VERSION_CODE: '37'
-        run: sh scripts/android-debug.sh
+        run: env -u ANDROID_SDK_ROOT sh scripts/android-debug.sh
       - name: Enable emulator acceleration on ephemeral runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
