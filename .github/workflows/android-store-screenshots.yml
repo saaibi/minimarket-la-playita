@@ -1,0 +1,59 @@
+name: Android store screenshots
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare native build tools
+        run: |
+          mkdir -p .runtime
+          ln -s "$ANDROID_HOME" .runtime/android-sdk
+          python3 -m venv .runtime/brand-venv
+          .runtime/brand-venv/bin/pip install Pillow
+          npm ci
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Build current native app without distribution credentials
+        env:
+          VITE_API_URL: https://playita-api.onrender.com
+          PLAYITA_ANDROID_VERSION_NAME: 1.0.4
+          PLAYITA_ANDROID_VERSION_CODE: '37'
+        run: sh scripts/android-debug.sh
+      - name: Enable emulator acceleration on ephemeral runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Capture real Android screens
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 2048M
+          disk-size: 2048M
+          emulator-boot-timeout: 300
+          disable-animations: true
+          script: |
+            adb install -r apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+            python3 scripts/android-store-screenshots.py
+      - name: Save only screenshots and capture diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playita-android-store-screenshots
+          path: .runtime/store-screenshots/
+          retention-days: 1
+          if-no-files-found: warn
