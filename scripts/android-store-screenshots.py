@@ -61,6 +61,10 @@ wait_node(lambda n: "Ver canasta" in label(n) or "Buscar producto" in label(n) o
 adb("shell", "input", "swipe", "540", "1650", "540", "450", "650")
 wait_node(lambda n: "Agregar" in label(n), seconds=150)
 time.sleep(6)
+# Products may arrive after the first swipe. Scroll only after their layout exists.
+for _ in range(2):
+    adb("shell", "input", "swipe", "540", "1550", "540", "450", "650")
+    time.sleep(2)
 tree = hierarchy()
 visible = "\n".join(label(n) for n in tree.iter("node"))
 assert "@gmail.com" not in visible and "@icloud.com" not in visible
