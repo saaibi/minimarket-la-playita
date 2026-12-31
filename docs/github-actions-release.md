@@ -70,11 +70,18 @@ actualizaciones intenten reutilizar una versión de App Store ya publicada.
 
 ## Render
 
-El workflow separado solicita el despliegue del SHA aprobado mediante el secreto
-RENDER_DEPLOY_HOOK_URL del repositorio y RENDER_AUTOMATION_ENABLED=true. El servicio
-existente es srv-dbp4vj0m7kps739ritb0. Su autodespliegue por push permanece apagado
-para evitar despliegues antes de verify. Se omiten SHAs antiguos cuando main avanzó.
-Un hook aceptado aún requiere comprobar estado live y /health en Render.
+El servicio existente srv-dbp4vj0m7kps739ritb0 usa **Auto-Deploy: After CI Checks Pass**
+en Render, conectado al repositorio saaibi/minimarket-la-playita y la rama main.
+Render observa los checks de GitHub y despliega cuando todos pasan; también acepta
+conclusiones neutral/skipped. Un check fallido impide el despliegue automático.
+No se usa un workflow adicional ni un deploy hook desde GitHub. Se retiraron
+RENDER_AUTOMATION_ENABLED y RENDER_DEPLOY_HOOK_URL de GitHub porque ya no se utilizan.
+
+La documentación oficial de Render describe esta integración:
+https://render.com/docs/deploys#integrating-with-ci
+
+Comprobar el despliegue en Render y su endpoint /health. No activar On Commit ni
+reintroducir el workflow del hook, porque duplicaría los mecanismos de despliegue.
 
 La foto de tienda se obtiene de /app/assets/tienda.jpg sin añadir el archivo privado
 a Git. Los runners eliminan las claves temporales y no las incluyen en artefactos.
