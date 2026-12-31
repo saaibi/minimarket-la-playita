@@ -171,7 +171,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24
-      - name: Revisar disponibilidad para publicar
+      - name: Validar que la publicación de iPhone pueda ejecutarse
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}

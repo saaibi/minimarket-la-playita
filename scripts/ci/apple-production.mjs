@@ -22,10 +22,22 @@ export async function publicationPlan({version,code,api=apple}){
   const blocker=versions.find(v=>v.id!==current?.id&&(pending.has(v.attributes.appStoreState)||v.attributes.appStoreState==='READY_FOR_REVIEW'));
   return {versions,current,blocker,deferred:!!blocker};
 }
+export class PublicationDeferredError extends Error {
+  constructor(message,blockedBy,state){
+    super(message);this.name='PublicationDeferredError';this.blockedBy=blockedBy;this.state=state;
+  }
+}
+export function publicationFailure(error,emit=console.log){
+  if(!(error instanceof PublicationDeferredError))throw error;
+  const message=error.message.replaceAll('%','%25').replaceAll('\r','%0D').replaceAll('\n','%0A');
+  emit('::warning title=Publicación iPhone no ejecutada::'+message);
+  return 1; // Actions supports warning annotations, but not a warning job conclusion.
+}
 function deferredResult(plan,version,publishReport){
   const blockedBy=plan.blocker.attributes.versionString,state=plan.blocker.attributes.appStoreState;
-  publishReport('Publicación iPhone '+version+' aplazada: '+blockedBy+' está en '+state+'. Se conserva la revisión activa y el IPA generado. Cuando esa versión termine su revisión y publicación, ejecutar Run workflow en Compilaciones móviles para enviar la última compilación.');
-  return {status:'deferred',blockedBy,state};
+  const message='Publicación iPhone '+version+' no ejecutada: '+blockedBy+' está en '+state+'. Se conserva la revisión activa y el IPA generado. Cuando esa versión termine su revisión y publicación, ejecutar Run workflow en Compilaciones móviles para enviar la última compilación.';
+  publishReport('⚠️ '+message+' El job termina en error porque GitHub Actions no tiene un estado final warning.');
+  throw new PublicationDeferredError(message,blockedBy,state);
 }
 export async function submitApple({version,code,api=apple,pause=wait,attempts=45,notes='Mejoras de estabilidad y actualización de La Playita.',publishReport=report}){
   validateRelease(version,Number(code));
@@ -77,14 +89,16 @@ export async function submitApple({version,code,api=apple,pause=wait,attempts=45
 }
 if(import.meta.url===pathToFileURL(process.argv[1]||'').href){
   const input={version:required('VERSION'),code:required('BUILD_CODE')};
+  try {
   if(process.argv[2]==='check'){
     const plan=await publicationPlan(input);
     const exists=plan.deferred?false:Boolean(await existingBuild(input));
-    if(plan.deferred)deferredResult(plan,input.version,report);
     const outputs=`deferred=${plan.deferred}\nexists=${exists}\n`;
     if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,outputs);
     else console.log(outputs.trim());
+    if(plan.deferred)deferredResult(plan,input.version,report);
   }
   else if(process.argv[2]==='submit')await submitApple(input);
   else throw Error('Usar check o submit');
+  } catch(error) { process.exitCode=publicationFailure(error); }
 }

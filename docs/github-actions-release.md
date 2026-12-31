@@ -56,8 +56,11 @@ capturas y envía la revisión. No modifica países, privacidad ni acuerdos.
 
 Los reintentos detectan builds ya cargados y envíos existentes. Antes de descargar y
 subir el IPA, el job consulta si otra versión está en revisión o pendiente de publicar.
-En ese caso termina correctamente con un aviso de **publicación aplazada**, omite la
-subida y el envío, y conserva los artefactos. Esto no indica que la versión nueva se
+En ese caso emite una anotación **warning** con el título «Publicación iPhone no
+ejecutada», termina el job de publicación en **error**, omite la subida y el envío,
+y conserva los artefactos. GitHub Actions no admite un estado final warning para un
+job; por indicación del propietario se usa error y nunca un éxito para este caso.
+Las compilaciones que terminaron bien conservan su propio resultado correcto. Esto no indica que la versión nueva se
 haya publicado ni crea una cola automática. Cuando la versión anterior esté publicada,
 ejecutar **Run workflow** en Compilaciones móviles (o hacer el siguiente push a main)
 para enviar la última compilación. No se retira ni reinicia la revisión existente.

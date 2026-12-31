@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {releaseVersion} from '../scripts/ci/version.mjs';
-import {existingBuild,submitApple,publicationPlan} from '../scripts/ci/apple-production.mjs';
+import {existingBuild,submitApple,publicationPlan,PublicationDeferredError,publicationFailure} from '../scripts/ci/apple-production.mjs';
 import {productionAction,publishProduction} from '../scripts/ci/play-production.mjs';
 
 const app={id:'6850850413'};
@@ -35,10 +35,12 @@ test('Apple producción: rechaza otra app antes de escribir o cargar su build',a
   const fixture=appleFixture({'apps?filter[bundleId]=co.laplayita.minimarket':[{id:'another-app'}]});
   await assert.rejects(existingBuild({...input,api:fixture.api}),/no corresponde/);assert.equal(fixture.writes.length,0);
 });
-test('Apple producción: aplaza sin fallar ni esperar el procesamiento cuando otra versión está en revisión',async()=>{
+test('Apple producción: marca la publicación no ejecutada sin esperar procesamiento ni modificar la revisión',async()=>{
   const fixture=appleFixture({'apps/6850850413/appStoreVersions?filter[platform]=IOS&limit=200':[version,{id:'pending',attributes:{versionString:'1.0.5',appStoreState:'IN_REVIEW'}}]});
-  const result=await submitApple({...input,api:fixture.api});
-  assert.deepEqual(result,{status:'deferred',blockedBy:'1.0.5',state:'IN_REVIEW'});
+  await assert.rejects(submitApple({...input,api:fixture.api}),error=>{
+    assert.ok(error instanceof PublicationDeferredError);
+    assert.equal(error.blockedBy,'1.0.5');assert.equal(error.state,'IN_REVIEW');return true;
+  });
   assert.equal(fixture.writes.length,0);
   assert.ok(!fixture.reads.some(path=>path.startsWith('builds?')));
 });
@@ -111,11 +113,24 @@ test('Apple producción: vuelve a comprobar la revisión después del procesamie
     if(path==='apps/6850850413/appStoreVersions?filter[platform]=IOS&limit=200'&&++lookups===2)return [version,{id:'other',attributes:{versionString:'1.0.5',appStoreState:'WAITING_FOR_REVIEW'}}];
     return fixture.api(path,method,data);
   };
-  const result=await submitApple({...input,api});
-  assert.equal(result.status,'deferred');assert.equal(fixture.writes.length,0);
+  await assert.rejects(submitApple({...input,api}),PublicationDeferredError);assert.equal(fixture.writes.length,0);
 });
 test('Apple producción: un fallo de autenticación sigue siendo un error real',async()=>{
   const api=async()=>{throw Error('Unauthorized');};
   await assert.rejects(publicationPlan({...input,api}),/Unauthorized/);
   await assert.rejects(submitApple({...input,api}),/Unauthorized/);
+});
+
+test('Apple producción: aplazada emite warning y devuelve salida de error, nunca éxito',()=>{
+  const warnings=[];
+  const code=publicationFailure(new PublicationDeferredError('Publicación no ejecutada: revisión activa','1.0.7','WAITING_FOR_REVIEW'),line=>warnings.push(line));
+  assert.equal(code,1);
+  assert.deepEqual(warnings,['::warning title=Publicación iPhone no ejecutada::Publicación no ejecutada: revisión activa']);
+  assert.throws(()=>publicationFailure(Error('Unauthorized'),line=>warnings.push(line)),/Unauthorized/);
+  assert.equal(warnings.length,1);
+});
+test('Apple producción: el texto de la advertencia no puede inyectar otro comando',()=>{
+  const warnings=[];
+  publicationFailure(new PublicationDeferredError('50%\n::error::otro\r','1.0.7','IN_REVIEW'),line=>warnings.push(line));
+  assert.equal(warnings[0],'::warning title=Publicación iPhone no ejecutada::50%25%0A::error::otro%0D');
 });
