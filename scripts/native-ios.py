@@ -33,6 +33,13 @@ if client:
     info['GIDClientID'] = client
     scheme = '.'.join(reversed(client.split('.')))
     info['CFBundleURLTypes'] = [{'CFBundleURLSchemes': [scheme]}]
+# Preserve the classification already declared for published build 1.0.1 (6).
+# CI checks native dependencies/configuration against the reviewed revision first.
+encryption = os.environ.get('PLAYITA_IOS_USES_NONEXEMPT_ENCRYPTION', '')
+if encryption:
+    if encryption not in ('true', 'false'):
+        raise SystemExit('Invalid reviewed encryption declaration')
+    info['ITSAppUsesNonExemptEncryption'] = encryption == 'true'
 p.write_bytes(plistlib.dumps(info, sort_keys=False))
 project = ios / 'App.xcodeproj/project.pbxproj'
 s = project.read_text()

@@ -5,12 +5,6 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
-    inputs:
-      platform:
-        description: Plataforma
-        type: choice
-        options: [both, android, ios]
-        default: both
 permissions:
   contents: read
   actions: read
@@ -28,6 +22,7 @@ jobs:
     outputs:
       sha: ${{ steps.version.outputs.sha }}
       code: ${{ steps.version.outputs.code }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -42,17 +37,16 @@ jobs:
           sha=$(git rev-parse HEAD)
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&status=success" --jq '.workflow_runs | length' > /tmp/verify-count
           test "$(cat /tmp/verify-count)" -gt 0
-          code=$((100 + $(git rev-list --count --first-parent HEAD)))
+          node scripts/ci/version.mjs
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
   android:
     needs: revision
-    if: vars.ANDROID_AUTOMATION_ENABLED == 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform != 'ios')
+    if: vars.ANDROID_AUTOMATION_ENABLED == 'true'
     runs-on: ubuntu-24.04
     environment: playita-release
     timeout-minutes: 40
     env:
-      PLAYITA_ANDROID_VERSION_NAME: '1.0.5'
+      PLAYITA_ANDROID_VERSION_NAME: ${{ needs.revision.outputs.version }}
       PLAYITA_ANDROID_VERSION_CODE: ${{ needs.revision.outputs.code }}
       PLAYITA_UPLOAD_SIGNING_PROPERTIES: ${{ github.workspace }}/.runtime/private/android-upload/signing.properties
     steps:
@@ -112,14 +106,15 @@ jobs:
         run: rm -rf .runtime/private/android-upload .runtime/firebase apps/web/android/app/google-services.json
   ios:
     needs: revision
-    if: vars.IOS_AUTOMATION_ENABLED == 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform != 'android')
+    if: vars.IOS_AUTOMATION_ENABLED == 'true'
     runs-on: macos-26
     environment: playita-release
     timeout-minutes: 60
     env:
-      PLAYITA_IOS_VERSION: '1.0.2'
+      PLAYITA_IOS_VERSION: ${{ needs.revision.outputs.version }}
       PLAYITA_IOS_BUILD: ${{ needs.revision.outputs.code }}
       PLAYITA_APPLE_TEAM_ID: FJD6DR78JV
+      PLAYITA_IOS_USES_NONEXEMPT_ENCRYPTION: ${{ vars.IOS_USES_NONEXEMPT_ENCRYPTION }}
       PLAYITA_GOOGLE_IOS_CLIENT_ID: 225228427358-rtall3lof8mtvpajflokt7v5na6hpjsg.apps.googleusercontent.com
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -131,6 +126,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Conservar la declaración de cifrado de la versión publicada
+        run: |
+          git fetch --no-tags origin 40554ed9f4899ce56882eb8e3e727221866d2d66
+          if ! git diff --quiet 40554ed9f4899ce56882eb8e3e727221866d2d66 -- package-lock.json apps/web/capacitor.config.ts apps/web/native/ios; then
+            echo 'Cambiaron dependencias o configuración nativa. Revisar la declaración de cifrado antes de publicar.' >&2
+            exit 1
+          fi
       - name: Preparar proyecto nativo
         run: |
           python3 -m venv .runtime/brand-venv
@@ -149,3 +151,81 @@ jobs:
           path: ${{ runner.temp }}/export/*.ipa
           if-no-files-found: error
           retention-days: 14
+  ios-production:
+    needs: [revision, ios]
+    if: vars.IOS_PRODUCTION_AUTOMATION_ENABLED == 'true'
+    runs-on: macos-26
+    environment: playita-production
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.revision.outputs.version }}
+      BUILD_CODE: ${{ needs.revision.outputs.code }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+      APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.revision.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Playita-iPhone-${{ needs.revision.outputs.code }}
+          path: ${{ runner.temp }}/ipa
+      - name: Comprobar si el IPA ya se cargó
+        id: apple-existing
+        run: node scripts/ci/apple-production.mjs check >> "$GITHUB_OUTPUT"
+      - name: Subir IPA a App Store Connect
+        if: steps.apple-existing.outputs.exists != 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          export API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/playita-apple-api"
+          mkdir -p "$API_PRIVATE_KEYS_DIR"
+          key="$API_PRIVATE_KEYS_DIR/AuthKey_${APPLE_KEY_ID}.p8"
+          trap 'rm -rf "$API_PRIVATE_KEYS_DIR"' EXIT
+          printf '%s' "$APPLE_API_KEY" > "$key"
+          unset APPLE_API_KEY
+          xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/ipa/App.ipa" --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID"
+      - name: Enviar actualización a revisión para producción
+        run: node scripts/ci/apple-production.mjs submit
+  android-production:
+    needs: [revision, android]
+    if: vars.ANDROID_PRODUCTION_AUTOMATION_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: playita-production
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.revision.outputs.version }}
+      BUILD_CODE: ${{ needs.revision.outputs.code }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.revision.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Playita-Android-${{ needs.revision.outputs.code }}
+          path: ${{ runner.temp }}/android
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.PLAYITA_PLAY_PRODUCTION_PROVIDER }}
+          service_account: ${{ vars.PLAYITA_PLAY_PRODUCTION_SERVICE }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Subir actualización al canal de producción
+        env:
+          PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
+          AAB_PATH: ${{ runner.temp }}/android/bundle/release/app-release.aab
+        run: node scripts/ci/play-production.mjs

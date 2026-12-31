@@ -1,59 +1,81 @@
-# Compilaciones y despliegue desde GitHub Actions
+# Compilaciones y producción desde GitHub Actions
 
-`verify` sigue siendo la puerta de entrada. Después de un push aprobado a `main`,
-`Compilaciones móviles` genera APK/AAB Android y un IPA de App Store para iPhone.
-`Desplegar Render` solicita el despliegue del SHA exacto aprobado; omite revisiones
-antiguas si main ya avanzó. Las pull requests no reciben credenciales ni despliegan.
-El lanzamiento manual de móviles también exige un `verify` exitoso para ese SHA.
+Después de cada push a `main` aprobado por `verify`, el workflow compila **ambas
+plataformas**. El lanzamiento manual también compila las dos; ya no hay selector
+que pueda dejar Android omitido por elegir solamente iPhone. Una reejecución de
+solo los jobs fallidos conserva el comportamiento propio de GitHub.
 
-## Activación
+Cada compilación usa el SHA exacto verificado y genera APK/AAB Android y un IPA
+App Store. Los artefactos duran 14 días. Los jobs de producción dependen de la
+compilación de su plataforma y utilizan los artefactos del mismo run.
 
-Crear el entorno `playita-release`, limitado a la rama `main`. Guardar allí:
+## Entornos y secretos
+
+`playita-release`, limitado a main, guarda:
 
 | Secreto | Contenido |
 | --- | --- |
-| ANDROID_UPLOAD_KEY | PKCS12 de La Playita, en base64 |
-| ANDROID_SIGNING_PROPERTIES | signing.properties en base64; el script sustituye storeFile por la ruta del runner |
-| ANDROID_GOOGLE_SERVICES | google-services.json de La Playita en base64 |
-| APPLE_CERTIFICATE | Apple Distribution con clave privada, exportado a P12 y codificado en base64 |
+| ANDROID_UPLOAD_KEY | PKCS12 de La Playita, base64 |
+| ANDROID_SIGNING_PROPERTIES | signing.properties, base64; el runner sustituye storeFile |
+| ANDROID_GOOGLE_SERVICES | google-services.json de La Playita, base64 |
+| APPLE_CERTIFICATE | Apple Distribution con clave privada, P12 compatible con macOS, base64 |
 | APPLE_CERTIFICATE_PASSWORD | Contraseña del P12 |
-| APPLE_PROFILE | Perfil App Store de co.laplayita.minimarket, con Sign in with Apple, en base64 |
-| RENDER_DEPLOY_HOOK_URL | Enlace privado del servicio existente srv-dbp4vj0m7kps739ritb0 |
+| APPLE_PROFILE | Perfil App Store de co.laplayita.minimarket con Sign in with Apple, base64 |
 
-Activar las variables **de repositorio** `ANDROID_AUTOMATION_ENABLED`,
-`IOS_AUTOMATION_ENABLED` y `RENDER_AUTOMATION_ENABLED` con valor `true` solamente
-cuando estén configurados los secretos correspondientes. Los interruptores están
-fuera del entorno porque las condiciones de los jobs se evalúan antes de entrar a él.
+`playita-production`, también limitado a main, guarda APPLE_API_KEY (PEM),
+APPLE_KEY_ID y APPLE_ISSUER_ID. Es una clave App Manager autorizada por el
+propietario: Apple aplica las claves de equipo a todas sus apps, pero el código
+verifica bundle co.laplayita.minimarket y app 6850850413 antes de operar. No se
+reutilizan credenciales de Delipiña, THUN ni la clave de Sign in with Apple.
 
-Render debe mantener su autodespliegue por push apagado: el workflow dispara el
-hook después de verify, evitando un despliegue previo o duplicado. Un hook aceptado
-no significa que el servicio esté live; comprobar el despliegue y `/health` en Render.
+Variables **de repositorio**:
 
-## Versiones y resultados
+- ANDROID_AUTOMATION_ENABLED=true e IOS_AUTOMATION_ENABLED=true: compilar ambas.
+- IOS_PRODUCTION_AUTOMATION_ENABLED=true: cargar el IPA y enviarlo a revisión para
+  producción. Se configura publicación automática después de la aprobación de Apple.
+- ANDROID_PRODUCTION_AUTOMATION_ENABLED: apagado mientras Google no autorice acceso
+  a producción. Para futuras actualizaciones requiere identidad federada propia,
+  PLAYITA_PLAY_PRODUCTION_PROVIDER y PLAYITA_PLAY_PRODUCTION_SERVICE, autorizada en
+  Play Console. No se crea ni reutiliza una cuenta de servicio de otra app.
 
-Android usa 1.0.5 e iPhone 1.0.2. El número de compilación es 100 más el número de
-commits en la primera línea de main: supera Android 37/iOS 6 y es estable al reintentar
-el mismo SHA. Mantener la historia de main; no reescribirla. Cambiar las versiones
-comerciales en el YAML para posteriores versiones de tienda.
+## Estado y límites de las tiendas
 
-Los paquetes firmados quedan como artefactos durante 14 días. La firma Android es
-la clave de carga de Play, distinta del certificado que Play usa para distribuir;
-para actualizar una instalación de APK antigua debe coincidir su firma. El IPA es
-para distribución mediante App Store Connect, no una instalación directa ad hoc.
-Estos workflows no envían versiones a producción ni a Alpha/TestFlight. La subida
-a las tiendas requiere un paso adicional y credenciales de sus API.
+El 31 de diciembre de 2026 se confirmó iPhone 1.0.1 READY_FOR_SALE. En Google Play,
+La Playita sigue en prueba cerrada: el panel indica 0 participantes inscritos,
+requiere 12 durante 14 días continuos y tiene Solicitar acceso a producción
+inhabilitado. La compilación Android sigue activa; el bloqueo es de publicación.
 
-La foto de tienda se recupera de `/app/assets/tienda.jpg` en el servicio existente,
-sin añadir el archivo privado a Git. No se usan credenciales de Delipiña. Las claves
-de firma se eliminan del runner incluso al fallar. Los artefactos no incluyen las
-claves privadas. No usar la clave de Sign in with Apple como clave de App Store Connect.
-El perfil de Apple se valida por equipo, bundle, vencimiento y entitlement. No se
-modifican las declaraciones de cifrado/exportación para conseguir una compilación.
+Apple tarda en procesar el IPA y revisa cada actualización. El job espera el build
+VALID. IOS_USES_NONEXEMPT_ENCRYPTION=false conserva la clasificación ya declarada
+en producción 1.0.1 (6), verificada por la API. Antes de aplicarla se comprueba que
+las dependencias, configuración de SQLite y código nativo no hayan cambiado desde
+la revisión 40554ed9. Si cambian, el flujo se detiene para revisar esa declaración.
+No se altera la implementación de cifrado ni se omite una declaración pendiente.
+Después prepara la nueva versión con los metadatos heredados, comprueba las
+capturas y envía la revisión. No modifica países, privacidad ni acuerdos.
 
-## Comprobación
+Los reintentos detectan builds ya cargados y envíos existentes. Si otra versión está
+en revisión, otra compilación está asociada a la ficha o existe un borrador con otros
+elementos, el flujo se detiene para conservarlos. Google también conserva entregas
+activas y países. Su automatización solo actualiza una producción ya existente;
+la primera publicación y el acceso inicial se completan en Play Console.
 
-1. Configurar secretos y activar las variables necesarias.
-2. Hacer push a main y comprobar verify con PostgreSQL.
-3. Confirmar los tres resultados independientes: Android, iPhone y Render.
-4. Descargar APK/AAB/IPA y comprobar la instalación/distribución de prueba.
-5. Verificar el SHA live en Render y el acceso web antes de dar por publicado el despliegue.
+## Versiones
+
+`scripts/ci/version.mjs` toma como base el commit 77621e58 (Android 1.0.5, código198).
+Cada commit de la primera línea de main incrementa versión y build: el siguiente
+es 1.0.6 (199) para ambas plataformas. El mismo SHA mantiene los mismos números al
+reintentar. No reescribir la historia de main ni borrar la base. Esto evita que futuras
+actualizaciones intenten reutilizar una versión de App Store ya publicada.
+
+## Render
+
+El workflow separado solicita el despliegue del SHA aprobado mediante el secreto
+RENDER_DEPLOY_HOOK_URL del repositorio y RENDER_AUTOMATION_ENABLED=true. El servicio
+existente es srv-dbp4vj0m7kps739ritb0. Su autodespliegue por push permanece apagado
+para evitar despliegues antes de verify. Se omiten SHAs antiguos cuando main avanzó.
+Un hook aceptado aún requiere comprobar estado live y /health en Render.
+
+La foto de tienda se obtiene de /app/assets/tienda.jpg sin añadir el archivo privado
+a Git. Los runners eliminan las claves temporales y no las incluyen en artefactos.
+La firma Android es la clave de carga; Play usa su propio certificado de distribución.
